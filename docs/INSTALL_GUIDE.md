@@ -11,9 +11,10 @@ Both installers are self-contained NSIS packages for **Windows 10 or 11, 64-bit*
 Node.js, Python, a database or any other development tooling. If Microsoft Edge WebView2 is missing, the
 installer includes the WebView2 bootstrapper and installs it.
 
-> **Repository note:** installers and release build outputs are not stored in this repository. Build
-> them from source as described in the README; this guide describes the product built from the
-> current source.
+> **Distribution note:** the Client Edition installer and the signed Android APK are published on
+> the repository's GitHub Releases page with SHA-256 checksums. The Server Edition is built from
+> source as described in the README and is not attached to client releases. Installers and build
+> outputs are never stored in Git history.
 
 ## 1. Install
 
