@@ -9,8 +9,8 @@ send files while the server is running.
 ## 1. Transport security in one minute
 
 - Everything between Siow clients and the server — sign-in, sessions, messages, files, heartbeat, voice
-  and screen-share signaling — uses **HTTPS and WSS on one TCP port** (default **8787**). The official
-  hosted deployment is **`https://didayaa.cv:8787`** (see [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1).
+  and screen-share signaling — uses **HTTPS and WSS on one TCP port** (default **8787**). Official
+  managed Client builds target the official hosted deployment (see [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1).
 - The embedded server refuses to start without valid certificates when it listens on anything other than
   loopback (`0.0.0.0`). There is **no plaintext fallback** for network binds.
 - Plain HTTP/WS is allowed **only** when *Listen on* is set to **This computer only (127.0.0.1)** — a local
@@ -117,10 +117,10 @@ the sidebar (only the host's own session sees it).
   listener without dropping connections. A broken, mismatched or expired renewal is rejected and the
   previous, known-good certificate stays active; the failure appears in the panel as *Last reload
   failed* and in the host log. You can also click **Reload certificates** to apply a change immediately.
-  For the official `didayaa.cv` deployment, renewal is automated by the scheduled task
-  **`Siow ACME Certificate Renewal`** (see [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1); it writes the
-  renewed PEM files to the same paths under `%APPDATA%\com.siow.server\acme\lego\certificates\`, which
-  Siow hot-reloads within 30 seconds.
+  For a self-hosted deployment, configure your own ACME client or manual renewal process to write
+  renewed PEM files to the configured certificate and key paths; Siow hot-reloads them within 30
+  seconds. The official managed deployment's renewal automation is maintained privately (see
+  [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1).
 - **Server configuration** — edit server name, port, maximum attachment size, listen address
   (`0.0.0.0` / `127.0.0.1`), the **certificate / private key file paths** (PEM), and the music bot
   settings (**Maximum concurrent music sessions**, **Plain HTTP music host exceptions**, optional
@@ -151,9 +151,9 @@ unchanged. On first start after the upgrade:
   **Host Dashboard → Server configuration**, save, stop and start the server, and switch *Listen on* back
   to all interfaces when the certificate is ready.
 - Old stored remote `http://` endpoints are rewritten to `https://`. On Client Edition, a saved session
-  for the retired official bare-IP endpoint (`https://2.180.49.141:8787`, or a stored `http://` variant
-  of it) is migrated to `https://didayaa.cv:8787` while keeping the session, user data and preferences;
-  custom endpoints, other ports/paths and loopback values are not changed.
+  for the retired official bare-IP endpoint is migrated to the current official HTTPS endpoint
+  while keeping the session, user data and preferences; custom endpoints, other ports/paths and
+  loopback values are not changed.
 
 ## 4. Inviting friends
 
@@ -170,9 +170,9 @@ unchanged. On first start after the upgrade:
    notice and new registrations are rejected by the server.
 
 Friends using the **Client Edition** connect automatically to whatever server endpoint their Client
-build is configured for. The official Client build targets the official Siow server endpoint
-(`https://didayaa.cv:8787` by default, set at build time with `VITE_SIOW_SERVER_URL`). For a custom
-server, the endpoint can be overridden internally via the `SIOW_CLIENT_ENDPOINT` environment variable or
+build is configured for. The official Client build targets the official Siow server endpoint defined
+in the client constants (overridable at build time with `VITE_SIOW_SERVER_URL`). For a custom server,
+the endpoint can be overridden internally via the `SIOW_CLIENT_ENDPOINT` environment variable or
 `%APPDATA%\com.siow.client\endpoint.txt` on the friend's computer — it must be `https://` for any remote
 host (plain `http://` is accepted only for loopback tests) — see [`CLIENT_GUIDE.md`](CLIENT_GUIDE.md)
 (Advanced / deployment notes). The Server Edition also keeps a manual **Join a friend → Connect to a

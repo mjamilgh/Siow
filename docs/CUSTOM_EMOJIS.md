@@ -4,8 +4,7 @@ This guide covers the server-wide custom emoji library: how the Owner or an
 authorized administrator uploads and manages emojis, how members use them in
 messages and reactions, the exact limits and security rules, and troubleshooting.
 
-Related: [`docs/EMOJI_GIF_CHECKPOINT.md`](EMOJI_GIF_CHECKPOINT.md),
-[`docs/GIF_MESSAGING.md`](GIF_MESSAGING.md).
+Related: [`docs/GIF_MESSAGING.md`](GIF_MESSAGING.md).
 
 ---
 

@@ -3,20 +3,10 @@
 These requirements apply to the **final packaging and release phase**. They are recorded now so
 they are not lost; installers are built only after development and testing are finished.
 
-> **Status (2026-12-21, after the 01:54 incident):** the two-edition build described below is
-> implemented and verified. Current TLS-built application binaries (HTTPS/WSS + official
-> `https://didayaa.cv:8787` endpoint) are in `dist-release/`, and fresh **TLS installers** are in
-> `dist-installer-tls/` (`Siow-Server-Setup-x64-TLS.exe`, `Siow-Client-Setup-x64-TLS.exe`) — see
-> [`VERIFICATION_REPORT.md`](VERIFICATION_REPORT.md). The installers in `dist-installer/` are the
-> earlier **pre-TLS** build kept unchanged and must not be distributed. The TLS installers passed
-> archive/secret scans and their extracted Server and Client binaries passed live checks, but the
-> **installed-app E2E (install, launch, upgrade, uninstall) has not been run on them**: it requires a
-> genuinely isolated Windows environment and must never be run against the real profile. The release
-> checklist below still applies. Public HTTPS reachability of `https://didayaa.cv:8787` was verified from
-> external nodes post-recovery (5/5 HTTPS 200, 4/4 TCP), while an interactive remote client
-> session/WebRTC, the first real certificate renewal (~2027-01-19) and installed-app tests remain
-> pending (see `VERIFICATION_REPORT.md` §5). The 01:54 incident deleted live user data (intentionally not
-> recovered); TLS infrastructure was restored and a fresh clean host state initialized.
+> **Repository note:** build outputs, installers, local verification artifacts, and internal
+> operational reports are intentionally not versioned. The rules below describe the two-edition
+> packaging model; build from a clean checkout and keep installer and verification artifacts out of
+> Git.
 
 ## Two separate Windows x64 installers, one shared codebase
 

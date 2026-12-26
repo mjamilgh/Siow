@@ -59,9 +59,8 @@ Siow server; they are encrypted separately between participants (see below).
   (`127.0.0.1`, `localhost`, `::1`) development and automated tests. Redirects are refused, and
   the app blocks any attempt to bounce an HTTPS request or upload down to plaintext HTTP. Saved
   endpoints from older versions that used remote `http://` are upgraded to `https://` when loaded
-  and are never contacted in plaintext. A saved session for the retired official bare-IP endpoint
-  (`https://2.180.49.141:8787`, or a stored `http://` variant) is migrated to `https://didayaa.cv:8787`
-  while keeping the session and user data.
+  and are never contacted in plaintext. A saved session for the retired official bare-IP endpoint is
+  migrated to the current official HTTPS endpoint while keeping the session and user data.
 - **Voice and screen media — DTLS-SRTP:** WebRTC audio and video are encrypted directly between
   participants with **DTLS-SRTP**. The server only relays call signaling and never receives media
   keys. The voice room shows a per-peer badge derived from the browser's real
@@ -219,27 +218,25 @@ computer). See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) for the host-side setup.
   are logged only to `%APPDATA%\com.siow.client\client.log`. They are never shown in the UI, and
   never contain passwords, session tokens or certificate private keys.
 - **Internal server endpoint**: the Client Edition ships with the official server endpoint compiled
-  in — **`https://didayaa.cv:8787`** by default (set at build time with the `VITE_SIOW_SERVER_URL`
-  build variable, see `.env.client`). For a test or self-hosted deployment the endpoint can be
-  overridden on a computer without rebuilding: set the `SIOW_CLIENT_ENDPOINT` environment variable
-  or create `%APPDATA%\com.siow.client\endpoint.txt` containing one line
-  (`https://host[:port]` or just `host[:port]` — a missing scheme means `https://`). Remote
-  `http://` values are rejected; plain `http://127.0.0.1:<port>` / `http://localhost:<port>` is
-  accepted only for local development and automated tests. An invalid override is ignored (with a
-  line in `client.log`) and the built-in endpoint is used. This is internal configuration only —
-  the Client Edition UI has no networking screens and never displays the endpoint. Legacy
-  migration only matches the exact previous official endpoint (`https://2.180.49.141:8787`, or the
-  same host/port/path stored as `http://`); custom endpoints, other ports/paths and loopback values
-  are never rewritten.
-- **Official endpoint certificate**: the official server is `didayaa.cv` (DNS A record
-  `2.180.49.141`; no apex AAAA record), serving a publicly trusted Let's Encrypt certificate whose
-  only subjectAltName is `DNS:didayaa.cv`. Connecting to `https://didayaa.cv:8787` therefore requires
-  the host to serve that certificate and key on TCP 8787; `www.didayaa.cv` is not part of the
-  official endpoint or the certificate. The retired bare-IP endpoint `https://2.180.49.141:8787`
-  is no longer used by the Client; ordinary Let's Encrypt certificates cover DNS names only, so a
-  self-hosted deployment should use `https://<your-domain>` with a matching certificate (build-time
-  `VITE_SIOW_SERVER_URL` or the internal endpoint override). See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md)
-  §4.1–4.2 for the official DNS/certificate/renewal setup and the generic own-domain requirements.
+  in (defined in `vite.config.ts` / `src/lib/constants.ts`; override at build time with the
+  `VITE_SIOW_SERVER_URL` build variable, see `.env.client.example`). For a test or self-hosted
+  deployment the endpoint can be overridden on a computer without rebuilding: set the
+  `SIOW_CLIENT_ENDPOINT` environment variable or create
+  `%APPDATA%\com.siow.client\endpoint.txt` containing one line (`https://host[:port]` or just
+  `host[:port]` — a missing scheme means `https://`). Remote `http://` values are rejected; plain
+  `http://127.0.0.1:<port>` / `http://localhost:<port>` is accepted only for local development and
+  automated tests. An invalid override is ignored (with a line in `client.log`) and the built-in
+  endpoint is used. This is internal configuration only — the Client Edition UI has no networking
+  screens and never displays the endpoint. Legacy migration only matches the exact retired official
+  bare-IP endpoint (same host/port/path stored as `http://` or `https://`); custom endpoints, other
+  ports/paths and loopback values are never rewritten.
+- **Official managed deployment vs. self-hosting**: the official managed server's DNS records,
+  certificate files, ACME account and renewal automation are maintained privately and are not
+  documented in this repository (see [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1). A self-hosted
+  deployment should use `https://<your-domain>` with a publicly trusted certificate whose
+  subjectAltName matches that name, configured through `VITE_SIOW_SERVER_URL` or the internal
+  endpoint override. See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.2 for the generic own-domain
+  requirements.
 
 ## 5. Your data
 

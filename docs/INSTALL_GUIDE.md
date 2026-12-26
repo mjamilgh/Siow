@@ -11,14 +11,9 @@ Both installers are self-contained NSIS packages for **Windows 10 or 11, 64-bit*
 Node.js, Python, a database or any other development tooling. If Microsoft Edge WebView2 is missing, the
 installer includes the WebView2 bootstrapper and installs it.
 
-> **Repository note:** the installers in `dist-installer/` are an earlier **pre-TLS** build kept as
-> historical artifacts; they do not include the HTTPS/WSS or `didayaa.cv` changes and must not be
-> distributed. Fresh **TLS installers** built from the current source are in `dist-installer-tls/`
-> (`Siow-Server-Setup-x64-TLS.exe`, `Siow-Client-Setup-x64-TLS.exe`). Their payload, secret scan and
-> extracted Server/Client binaries were verified, but **install, upgrade and uninstall on a clean
-> machine have not yet been exercised with the TLS installers** (installed-app E2E is blocked pending
-> an isolated Windows environment) — see `docs/VERIFICATION_REPORT.md` before distributing. This guide
-> describes the product built from the current source.
+> **Repository note:** installers and release build outputs are not stored in this repository. Build
+> them from source as described in the README; this guide describes the product built from the
+> current source.
 
 ## 1. Install
 
@@ -73,14 +68,14 @@ TCP port (default **8787**). This applies to both editions:
   ACME client). Siow checks them every 30 seconds and hot-reloads a valid renewed pair without
   dropping connections; a broken renewal leaves the previous certificate active and reports the
   error. **Reload certificates** in the Host Dashboard applies a change immediately.
-- **Official endpoint:** the Client Edition's built-in endpoint is
-  **`https://didayaa.cv:8787`**. The official server is `didayaa.cv` (DNS A record `2.180.49.141`,
-  no apex AAAA record; `www.didayaa.cv` is not used) and serves a publicly trusted Let's Encrypt
-  certificate whose only subjectAltName is `DNS:didayaa.cv`. The certificate is obtained and renewed
-  with an ACME DNS-01 client and hot-reloaded by Siow; a public deployment with its own domain
-  (for example `chat.example.com`) works the same way with a Client configured for
-  `https://chat.example.com`. See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1–4.2 for the official
-  DNS/certificate/renewal setup and the generic domain, ACME and reverse-proxy requirements.
+- **Official endpoint:** the Client Edition's built-in endpoint is the official managed HTTPS
+  endpoint compiled into official builds (defined in `vite.config.ts` / `src/lib/constants.ts`;
+  override at build time with `VITE_SIOW_SERVER_URL`). That deployment's DNS records, certificate
+  files and renewal automation are maintained privately and are intentionally not documented in
+  this repository. A self-hosted deployment with its own domain (for example `chat.example.com`)
+  works the same way with a Client configured for `https://chat.example.com`. See
+  [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1–4.2 for the official managed deployment and the
+  generic domain, ACME and reverse-proxy requirements.
 
 ## 3. First launch
 
@@ -120,12 +115,11 @@ start:
    stop and start the server, then switch *Listen on* back to all interfaces.
 2. **Old remote `http://` endpoints and sessions:** stored remote `http://` server addresses are
    rewritten to `https://` on the same host and port when loaded, and are never contacted over
-   plaintext. A saved session for the retired official bare-IP endpoint
-   (`https://2.180.49.141:8787`, or a stored `http://` variant) is additionally migrated to
-   `https://didayaa.cv:8787` while keeping the session, username and preferences; custom endpoints,
-   other ports/paths and loopback development addresses are left unchanged. Any other old endpoint
-   must have HTTPS enabled on its server (with a valid certificate) before the Client Edition can
-   connect again.
+   plaintext. A saved session for the retired official bare-IP endpoint is additionally migrated
+   to the current official HTTPS endpoint while keeping the session, username and preferences;
+   custom endpoints, other ports/paths and loopback development addresses are left unchanged. Any
+   other old endpoint must have HTTPS enabled on its server (with a valid certificate) before the
+   Client Edition can connect again.
 
 ## 5. Uninstalling and your data
 
@@ -179,9 +173,9 @@ Dashboard); they are never copied automatically.
   no bypass option. See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md).
 - **Client cannot connect after upgrading from a plaintext setup**: remote plaintext `http://` is no
   longer accepted. Configure HTTPS on the Server (certificate + key) and make sure the Client's
-  endpoint uses `https://` for the host's name/IP. The official built-in endpoint is already
-  `https://didayaa.cv:8787`; saved sessions from the retired official bare-IP endpoint
-  (`https://2.180.49.141:8787`) are migrated to it automatically. See the upgrade notes in section 4.
+  endpoint uses `https://` for the host's name/IP. The official built-in endpoint is already HTTPS;
+  saved sessions from the retired official bare-IP endpoint are migrated to it automatically. See
+  the upgrade notes in section 4.
 - **Certificate renewal**: replace the certificate and key files in place; Siow hot-reloads them
   within 30 seconds (or click **Reload certificates** in the Host Dashboard). If the new pair is
   invalid, the previous certificate stays active and the error is shown.

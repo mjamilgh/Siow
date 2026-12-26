@@ -5,8 +5,7 @@ online provider (Giphy or Tenor), searching/trending, previewing and sending onl
 results, how GIF messages render (large-file gating, lightbox, reduced motion), the
 server-side security rules and limits, and troubleshooting.
 
-Related: [`docs/EMOJI_GIF_CHECKPOINT.md`](EMOJI_GIF_CHECKPOINT.md),
-[`docs/CUSTOM_EMOJIS.md`](CUSTOM_EMOJIS.md).
+Related: [`docs/CUSTOM_EMOJIS.md`](CUSTOM_EMOJIS.md).
 
 ---
 
