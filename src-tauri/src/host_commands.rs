@@ -1,6 +1,6 @@
 //! Host / server administration Tauri commands. These are only compiled into the
-//! Siow Server Edition (`host-edition` feature); the Client Edition binary does not
-//! contain or register any of them.
+//! Siow Host (`host-edition` feature); the Siow Client binary does not contain or
+//! register any of them.
 
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::path::PathBuf;
@@ -114,6 +114,18 @@ pub async fn host_start(
     if server_name.is_empty() || server_name.chars().count() > 48 {
         return Err("invalid configuration: server name must be 1-48 characters".into());
     }
+    let public_endpoint = match config
+        .public_endpoint
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => Some(
+            normalize_public_endpoint(raw)
+                .map_err(|e| format!("invalid configuration: {e}"))?,
+        ),
+        None => None,
+    };
     let max_users = config.max_users.unwrap_or(DEFAULT_MAX_USERS);
     validate_member_limit(max_users).map_err(|e| format!("invalid configuration: {e}"))?;
 
@@ -253,6 +265,7 @@ pub async fn host_start(
         bind_addr,
         port,
         server_name,
+        public_endpoint,
         max_users,
         max_upload_bytes: max_upload_mb * 1024 * 1024,
         tls_cert,
@@ -485,7 +498,7 @@ fn check_tcp(ip: &str, port: u16) -> bool {
 }
 
 fn firewall_rule_name(port: u16) -> String {
-    format!("Siow Server (TCP {port})")
+    format!("Siow Host (TCP {port})")
 }
 
 fn firewall_rule_present(port: u16) -> Option<bool> {
@@ -681,10 +694,10 @@ pub async fn get_public_ip() -> Result<Option<String>, String> {
 }
 
 // ============================================================================
-// Host Edition local WebView2 certificate pinning
+// Siow Host local WebView2 certificate pinning
 // ============================================================================
 //
-// The Server Edition window is both the server console and a regular client.
+// The Siow Host window is both the server console and a regular client.
 // Its local session talks to `https://127.0.0.1:<port>` so it works even when
 // the router has no NAT loopback and no public domain resolves locally. A
 // publicly trusted certificate is normally issued for a domain or the public
@@ -696,7 +709,7 @@ pub async fn get_public_ip() -> Result<Option<String>, String> {
 //     certificate byte-for-byte (reload updates the pin automatically);
 //   * every other certificate error is cancelled and remote endpoints are
 //     never affected.
-// Remote clients (Client Edition, browsers) keep normal OS trust-store and
+// Remote clients (Siow Client, browsers) keep normal OS trust-store and
 // hostname validation with no bypass.
 
 #[cfg(windows)]
@@ -707,7 +720,7 @@ pub(crate) fn install_local_tls_pin(app: &AppHandle) {
     use windows_core::{Interface, PWSTR};
 
     let Some(window) = app.get_webview_window("main") else {
-        tracing::warn!("Host Edition: main window not found; local TLS pinning was not installed");
+        tracing::warn!("Siow Host: main window not found; local TLS pinning was not installed");
         return;
     };
     let app_handle = app.clone();
@@ -716,14 +729,14 @@ pub(crate) fn install_local_tls_pin(app: &AppHandle) {
         let webview = match unsafe { controller.CoreWebView2() } {
             Ok(w) => w,
             Err(e) => {
-                tracing::warn!("Host Edition: could not access WebView2 for local TLS pinning: {e}");
+                tracing::warn!("Siow Host: could not access WebView2 for local TLS pinning: {e}");
                 return;
             }
         };
         let webview14 = match webview.cast::<ICoreWebView2_14>() {
             Ok(w) => w,
             Err(e) => {
-                tracing::warn!("Host Edition: WebView2 runtime has no certificate-error API: {e}");
+                tracing::warn!("Siow Host: WebView2 runtime has no certificate-error API: {e}");
                 return;
             }
         };
@@ -764,14 +777,14 @@ pub(crate) fn install_local_tls_pin(app: &AppHandle) {
                 // WebView2 caches ALWAYS_ALLOW per host and certificate, so this
                 // is logged once per active certificate, not once per request.
                 tracing::info!(
-                    "Host Edition: pinned WebView2 to the active local Siow server certificate"
+                    "Siow Host: pinned WebView2 to the active local Siow server certificate"
                 );
                 let _ = unsafe {
                     args.SetAction(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW)
                 };
             } else {
                 tracing::warn!(
-                    "Host Edition: rejected an unexpected WebView2 certificate error (endpoint is not the configured local Siow server)"
+                    "Siow Host: rejected an unexpected WebView2 certificate error (endpoint is not the configured local Siow server)"
                 );
                 deny();
             }
@@ -779,11 +792,11 @@ pub(crate) fn install_local_tls_pin(app: &AppHandle) {
         }));
         let mut token = 0i64;
         if let Err(e) = unsafe { webview14.add_ServerCertificateErrorDetected(&handler, &mut token) } {
-            tracing::warn!("Host Edition: could not install WebView2 certificate handler: {e}");
+            tracing::warn!("Siow Host: could not install WebView2 certificate handler: {e}");
         }
     });
     if let Err(e) = result {
-        tracing::warn!("Host Edition: local TLS pinning setup failed: {e}");
+        tracing::warn!("Siow Host: local TLS pinning setup failed: {e}");
     }
 }
 

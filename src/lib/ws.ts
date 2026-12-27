@@ -163,7 +163,7 @@ export class WsClient {
     if (data.id !== undefined && typeof data.id !== "string") return;
     const pending = this.pendingPing;
     if (!pending) return; // unsolicited or duplicate response
-    // New servers echo the unique heartbeat id. Older Server Edition builds
+    // New servers echo the unique heartbeat id. Older server builds
     // answer a plain `{type:"pong"}`; accept that only while a heartbeat is in flight.
     if (data.id !== undefined && data.id !== pending.id) return;
     const rtt = Math.max(0, Math.round(performance.now() - pending.sentAt));

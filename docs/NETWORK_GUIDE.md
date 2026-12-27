@@ -7,31 +7,31 @@ screen-sharing media use direct **WebRTC peer-to-peer** connections and need **n
 router ports**.
 
 > **Transport security is mandatory for network access.** The embedded server refuses to start on
-> anything other than loopback without a valid certificate and private key, and the Client Edition
-> rejects remote plaintext `http://` / `ws://` endpoints. Plain HTTP/WS is available **only** when
-> the server binds to `127.0.0.1` / `localhost` / `::1` for local development and automated tests.
-> See section 4 for the official domain/certificate setup and generic DNS/TLS requirements.
+> anything other than loopback without a valid certificate and private key, and Siow Client rejects
+> remote plaintext `http://` / `ws://` endpoints. Plain HTTP/WS is available **only** when the
+> server binds to `127.0.0.1` / `localhost` / `::1` for local development and automated tests.
+> See section 4 for generic domain/certificate setup and DNS/TLS requirements.
 
 ## Port summary
 
 | What | Protocol / port | Where it is needed |
 | --- | --- | --- |
-| Siow server (HTTPS API, WSS messaging/signaling, files) | **TCP 8787** inbound over TLS (default; configurable 1024–65535) | Host only: Windows Firewall + router port forwarding (for friends outside the LAN) |
+| Siow server (HTTPS API, WSS messaging/signaling, files) | **TCP 8787** inbound over TLS (default; configurable 1024–65535) | Siow Host: Windows Firewall + router port forwarding (for friends outside the LAN) |
 | Optional TLS-terminating reverse proxy (Caddy / nginx, e.g. port 443) | **TCP 443** inbound (and TCP 80 for ACME HTTP-01 / redirects) | **Only if you put a reverse proxy in front of Siow.** Then forward 443 (and 80) instead of exposing 8787 |
 | ACME certificate validation (Let's Encrypt etc.) | **TCP 80** (HTTP-01) or **TCP 443** (TLS-ALPN-01) inbound, **or** no inbound port with DNS-01 | Only while issuing/renewing a certificate; DNS-01 needs no inbound port at all |
 | WebRTC voice / screen media (direct P2P) | Outbound/established UDP (ephemeral, NAT-traversed via STUN) | No inbound router port and no separate firewall rule needed; peers connect directly |
 | Optional self-hosted TURN relay (coturn) | UDP/TCP 3478, optionally TLS 5349, plus the relay UDP range you configure (e.g. 49160-49200) | **Only if you deliberately run coturn** on a reachable computer; forwarding/opening those ports is separate from Siow and never required for direct P2P |
-| Music bot (`Siow Music`) audio sources | **Outbound** HTTPS (TCP 443 or the URL's port) from the host computer to the audio/radio host; plain **HTTP** only for hostnames the owner explicitly allowlists | Host only (outbound). No additional configured port is opened: the bot's Opus audio reaches listeners over the existing WebRTC stack (server-hosted ICE peer with ephemeral UDP sockets, signaled over the existing WSS connection). The bot peer currently uses host candidates only; listeners separated from the host by NAT/firewall may not receive bot audio until server-side TURN/ICE configuration is added. Voice/screen share between people still uses the optional TURN relay as before |
-| Music bot (`Siow Music`) catalog & radio discovery | **Outbound** HTTPS (TCP 443) from the host computer to `archive.org` (Internet Archive), `commons.wikimedia.org` (Wikimedia Commons), `de1.api.radio-browser.info` (Radio Browser), and `api.jamendo.com` only when a Jamendo client ID is configured | Host only (outbound), used by `/search`, `/play <query>` and `/radio`. No inbound port. Private/loopback/link-local addresses are always blocked (SSRF protection), including across redirects. If outbound access is blocked the bot reports discovery as unavailable, while direct audio URLs and `/radio` playback of reachable streams still work |
+| Music bot (`Siow Music`) audio sources | **Outbound** HTTPS (TCP 443 or the URL's port) from the host computer to the audio/radio host; plain **HTTP** only for hostnames the owner explicitly allowlists | Siow Host (outbound). No additional configured port is opened: the bot's Opus audio reaches listeners over the existing WebRTC stack (server-hosted ICE peer with ephemeral UDP sockets, signaled over the existing WSS connection). The bot peer currently uses host candidates only; listeners separated from the host by NAT/firewall may not receive bot audio until server-side TURN/ICE configuration is added. Voice/screen share between people still uses the optional TURN relay as before |
+| Music bot (`Siow Music`) catalog & radio discovery | **Outbound** HTTPS (TCP 443) from the host computer to `archive.org` (Internet Archive), `commons.wikimedia.org` (Wikimedia Commons), `de1.api.radio-browser.info` (Radio Browser), and `api.jamendo.com` only when a Jamendo client ID is configured | Siow Host (outbound), used by `/search`, `/play <query>` and `/radio`. No inbound port. Private/loopback/link-local addresses are always blocked (SSRF protection), including across redirects. If outbound access is blocked the bot reports discovery as unavailable, while direct audio URLs and `/radio` playback of reachable streams still work |
 
 - The default listen address is **`0.0.0.0`** (all IPv4 interfaces) and the default port is **8787 (TCP)**.
   Both can be changed during setup or later in the Host Dashboard server configuration (restart required).
   The Host app accepts ports **1024–65535**; using the standard HTTPS port 443 requires a reverse proxy
-  (section 4.4).
+  (section 4.3).
 - The Host Dashboard always shows the active port (e.g. **TCP port 8787**) and whether the server is
   running **HTTPS/WSS enabled** or **Plain HTTP on 127.0.0.1 only (local development/tests)**. If you
   change the port, use that port in the firewall rule, router rule and addresses below instead of 8787.
-  The firewall rule name follows the port: `Siow Server (TCP <port>)`.
+  The firewall rule name follows the port: `Siow Host (TCP <port>)`.
 - **Outbound access for the music bot**: the server (host computer) needs outbound HTTPS for catalog
   discovery (Internet Archive, Wikimedia Commons, Radio Browser) and for the audio/radio URLs users
   request. Outbound access on common HTTPS ports is normally allowed by home routers/firewalls; no
@@ -46,7 +46,7 @@ this explicit:
 
 1. Open **Host Dashboard → Network diagnostics → Run diagnostics**.
 2. Check the **Windows Firewall (inbound TCP 8787)** section. It reports whether the rule
-   `Siow Server (TCP 8787)` exists.
+   `Siow Host (TCP 8787)` exists.
 3. If it is missing, click **Create firewall rule**. Windows shows a UAC administrator prompt. The rule opens
    **inbound TCP 8787 only** and applies to the **Private** and **Domain** profiles by default. Tick
    *Also allow on Public networks* only when you actually use a Public network profile and accept the extra exposure.
@@ -54,14 +54,14 @@ this explicit:
 Manual alternative (elevated PowerShell):
 
 ```powershell
-New-NetFirewallRule -DisplayName "Siow Server (TCP 8787)" -Direction Inbound -Action Allow `
+New-NetFirewallRule -DisplayName "Siow Host (TCP 8787)" -Direction Inbound -Action Allow `
   -Protocol TCP -LocalPort 8787 -Profile Private,Domain
 ```
 
 Or with `netsh` (elevated Command Prompt):
 
 ```bat
-netsh advfirewall firewall add rule name="Siow Server (TCP 8787)" dir=in action=allow enable=yes protocol=TCP localport=8787 profile=private,domain
+netsh advfirewall firewall add rule name="Siow Host (TCP 8787)" dir=in action=allow enable=yes protocol=TCP localport=8787 profile=private,domain
 ```
 
 Notes:
@@ -81,16 +81,15 @@ Notes:
 
 ## 2. Router port forwarding (friends on other networks)
 
-**Siow Client Edition** connects automatically to its configured server endpoint; its users do not
-type an address or port. A Client build compiles in a fixed HTTPS endpoint (`VITE_SIOW_SERVER_URL`,
-see `.env.client.example`; the built-in default lives in `vite.config.ts` and
-`src/lib/constants.ts`). A deployment with its own server points Clients at that server through the
-build configuration or the internal per-computer override (`SIOW_CLIENT_ENDPOINT` or
+**Siow Client** connects automatically to the server endpoint configured in that Client build; its
+users do not type an address or port. A Client build compiles in a fixed HTTPS endpoint
+(`VITE_SIOW_SERVER_URL`, see `.env.client.example`; the built-in default comes from the build
+configuration in `vite.config.ts`). A deployment with its own Host points Clients at that server
+through the build configuration or the internal per-computer override (`SIOW_CLIENT_ENDPOINT` or
 `%APPDATA%\com.siow.client\endpoint.txt` — see [`CLIENT_GUIDE.md`](CLIENT_GUIDE.md); both must use
-`https://` for any remote host). Saved sessions from the retired official bare-IP endpoint are
-migrated automatically to the official HTTPS endpoint. The Server Edition also keeps a manual
-**Join a friend → Connect to a server** screen that accepts an address; a scheme-less address is
-treated as `https://`.
+`https://` for any remote host). Siow Host itself has no preset server endpoint; it also keeps a
+manual **Join a friend → Connect to a server** screen that accepts an address (a scheme-less address
+is treated as `https://`), and the Android client lets you enter the server's HTTPS address.
 
 Friends on the **same Wi-Fi/LAN** do not need port forwarding, but they still need HTTPS: the
 certificate must match the address they type (for example a domain name resolved to the host's LAN
@@ -111,14 +110,11 @@ For friends on **different networks / the internet**:
      computer instead and keep 8787 closed.)
 4. On the host computer create the Windows Firewall rule above for inbound **TCP 8787** and keep the network
    profile **Private**.
-5. Make sure the certificate matches how friends reach the server (see section 4):
-   - For the official Client build, forward TCP 8787 to the host running the official HTTPS server.
-     That deployment's DNS records, certificates, and operator runbook are maintained privately and
-     are intentionally not documented in this repository.
-   - For your own deployment use a domain name you control (for example `chat.example.com`) with
-     an A record pointing at your public IP and a certificate for that name; forward TCP 8787 to
-     this computer and give friends a Client configured for `https://chat.example.com:8787` (or
-     run a reverse proxy on 443 and use `https://chat.example.com`).
+5. Make sure the certificate matches how friends reach the server (see section 4): use a domain
+   name you control (for example `chat.example.com`) with an A record pointing at your public IP
+   and a certificate for that name; forward TCP 8787 to this computer and give friends a Siow
+   Client built for `https://chat.example.com:8787` (or run a reverse proxy on 443 and use
+   `https://chat.example.com`).
    The Host Dashboard shows your LAN addresses and, via **Check public IP** in diagnostics, your
    public IP address.
 
@@ -128,9 +124,9 @@ through the single TLS port and WebRTC media is negotiated peer-to-peer.
 
 The Host Dashboard also states clearly: remote internet reachability is **not verified from the host
 computer** — the local/LAN checks prove the server is running and reachable locally. A friend on
-another network (for example via mobile data) must confirm the server is reachable from there (the
-Client Edition shows *Can't connect right now* and retries automatically until the connection
-succeeds; a certificate problem produces the same card).
+another network (for example via mobile data) must confirm the server is reachable from there (Siow
+Client shows *Can't connect right now* and retries automatically until the connection succeeds; a
+certificate problem produces the same card).
 
 ## 3. CGNAT and restrictive ISPs
 
@@ -148,7 +144,7 @@ Workaround — a private overlay network (free for personal use):
 1. Install **Tailscale** (recommended) or **ZeroTier** on the host computer and on every friend's computer.
 2. Sign in / join the same tailnet or network.
 3. **HTTPS is still required.** Overlay addresses such as Tailscale's `100.x.y.z` are not loopback, so
-   the Client Edition rejects `http://100.x.y.z:8787` (and `ws://…`) exactly like any other remote
+   Siow Client rejects `http://100.x.y.z:8787` (and `ws://…`) exactly like any other remote
    plaintext address. Although the overlay itself encrypts traffic with WireGuard, Siow's own TLS
    requirement is not bypassed. Choose one of:
    - **Tailscale HTTPS (easiest):** give the host a publicly trusted certificate for its tailnet
@@ -164,34 +160,23 @@ Workaround — a private overlay network (free for personal use):
    - **Private CA:** issue a certificate for the overlay name/IP from a private CA and install that
      CA's root certificate in the Windows trust store of every friend's computer. Ordinary clients
      reject a self-signed certificate that is not trusted there.
-4. The Client Edition auto-connects to its configured endpoint; for a self-hosted tailnet deployment
-   set the endpoint through `VITE_SIOW_SERVER_URL` at build time or the internal
+4. Siow Client auto-connects to the endpoint configured in its build; for a self-hosted tailnet
+   deployment build Siow Client with
+   `VITE_SIOW_SERVER_URL=https://<machine>.<tailnet>.ts.net:8787` or set the internal
    `SIOW_CLIENT_ENDPOINT` / `endpoint.txt` override on each friend's computer. The Host Dashboard
    lists the host's LAN, overlay (Tailscale) and other addresses as a convenience.
 
 ## 4. HTTPS / TLS certificates, domains and public IP
 
-Siow itself does not run ACME and does not bundle any certificate or private key. It **loads and
-validates PEM files that you provide at runtime** and hot-reloads renewed files. Because remote
-plaintext is rejected, a network-reachable server needs a trusted certificate that matches the
-address clients use. The official deployment obtains and renews its certificate separately (section
-4.1); the same PEM-file mechanism applies to any self-hosted domain (section 4.2).
+Siow itself does not run ACME and does not bundle any certificate or private key. Every Siow Host
+installation is independent: it **loads and validates PEM files that you provide at runtime** and
+hot-reloads renewed files. Because remote plaintext is rejected, a network-reachable server needs a
+trusted certificate that matches the address clients use. Obtain certificates with your preferred
+ACME client and configure the certificate and private key paths in Host Setup or Host Dashboard →
+Server configuration; Siow validates the files at startup and hot-reloads renewed files. No
+certificate or key is reused between installations or shipped with the installer.
 
-### 4.1 Official managed deployment
-
-Official Siow builds compile in a fixed HTTPS endpoint that is defined in the client configuration
-(`vite.config.ts` and `src/lib/constants.ts`) and can be overridden at build time with
-`VITE_SIOW_SERVER_URL`. That deployment is operated separately from this repository: its server
-address details, certificate files, ACME account, renewal automation, and hosting configuration are
-intentionally not included here and must never be committed.
-
-The retired bare-IP endpoint constant in `src/lib/constants.ts` exists only to migrate saved
-sessions to HTTPS without contacting the old address. A private self-hosted deployment uses the
-generic PEM-file mechanism described in section 4.2; obtain certificates with your preferred ACME
-client and configure the certificate and private key paths in Host Setup or Host Dashboard →
-Server configuration. Siow validates the files at startup and hot-reloads renewed files.
-
-### 4.2 Generic own-domain / DNS requirements
+### 4.1 Own-domain / DNS requirements
 
 Using `chat.example.com` and `203.0.113.10` as placeholders for a name and public IP **you**
 control (they are not registered, provided or used by Siow):
@@ -207,7 +192,7 @@ control (they are not registered, provided or used by Siow):
      DNS provider has an API (no inbound port needed, works even if ports 80/443 are blocked), or
      **HTTP-01 / TLS-ALPN-01** if TCP 80 / 443 can reach the ACME client;
    - **Caddy** can obtain and renew certificates automatically if you use it as the reverse proxy
-     (section 4.4), but note that Siow's own HTTPS listener still needs PEM files from an ACME
+     (section 4.3), but note that Siow's own HTTPS listener still needs PEM files from an ACME
      client if you want TLS all the way to Siow.
    Example (certbot standalone HTTP-01, requires TCP 80 reachable at this computer while issuing):
    `/etc/letsencrypt/live/chat.example.com/fullchain.pem` and `privkey.pem`.
@@ -222,7 +207,7 @@ control (they are not registered, provided or used by Siow):
    systems group/other-readable key files are rejected at startup.
 5. **Configure Siow:** in **Host Setup** (first run) or **Host Dashboard → Server configuration**:
    - *Listen on*: **All network interfaces (`0.0.0.0`)** (or `127.0.0.1` when behind a reverse proxy,
-     section 4.4)
+     section 4.3)
    - *Port*: **8787** (or any port 1024–65535)
    - *Certificate file*: path to the full-chain PEM (leaf + intermediates)
    - *Private key file*: path to the matching private key PEM
@@ -232,14 +217,13 @@ control (they are not registered, provided or used by Siow):
    certificates without any DNS or IP subjectAltName, mismatched keys or malformed/encrypted keys
    are rejected with a clear error and **no plaintext fallback**.
 6. **Point clients at the same name:**
-   - *Client Edition (official build):* either build with
-     `VITE_SIOW_SERVER_URL=https://chat.example.com:8787`, or on each friend's computer create
-     `%APPDATA%\com.siow.client\endpoint.txt` (or set `SIOW_CLIENT_ENDPOINT`) containing
-     `https://chat.example.com:8787`. The name in the URL must match a subjectAltName in the
-     certificate. The built-in client default endpoint points at the official managed server
-     (section 4.1); it does not point at your own domain unless you rebuild the Client or use the
-     internal override.
-   - *Server Edition's Connect screen / browsers:* enter `chat.example.com:8787` or
+   - *Siow Client:* build with `VITE_SIOW_SERVER_URL=https://chat.example.com:8787` (see
+     `.env.client.example`), or on each friend's computer set `SIOW_CLIENT_ENDPOINT` or create
+     `%APPDATA%\com.siow.client\endpoint.txt` containing `https://chat.example.com:8787`. The name
+     in the URL must match a subjectAltName in the certificate. Siow Host has no preset server
+     endpoint; a Client build connects automatically only to the endpoint it was built or
+     configured with.
+   - *Siow Host's Connect screen / Android client / browsers:* enter `chat.example.com:8787` or
      `https://chat.example.com:8787`.
 7. **Router/firewall:** forward **TCP 8787** → host LAN IP port 8787 and create the Windows Firewall
    rule for 8787 (section 1–2). With HTTP-01/TLS-ALPN-01, also allow TCP 80/443 to the ACME client
@@ -250,9 +234,9 @@ control (they are not registered, provided or used by Siow):
    on another network must actually connect (and e.g. `https://chat.example.com:8787/api/health`
    should return `"secure":true`).
 
-### 4.3 Built-in TLS behavior (what Siow enforces)
+### 4.2 Built-in TLS behavior (what Siow enforces)
 
-- **TLS stack:** `rustls` with the `aws-lc-rs` provider inside the embedded server. Supports **TLS
+- **TLS stack:** `rustls` with the `ring` provider inside the embedded server. Supports **TLS
   1.3** (preferred) and **TLS 1.2** (minimum floor); older protocol versions are rejected. ALPN is
   restricted to `http/1.1`; TLS 0-RTT / early data is disabled; the server cipher order is used.
 - **Startup validation before binding:** certificate and key files are parsed and validated before
@@ -286,20 +270,20 @@ control (they are not registered, provided or used by Siow):
   against the OS trust store, TLS protocol range, private-key-permission status, reload count, last
   reload attempt/success/error, and a real local TLS handshake + `/api/health` probe. Private key
   contents and the key file path are never included in diagnostics, logs, APIs or binaries.
-- **Host's own window (Server Edition only):** the host app connects to its own
+- **Host's own window (Siow Host only):** the host app connects to its own
   `https://127.0.0.1:<port>` listener (and `wss://127.0.0.1:<port>/ws`). Because a public-domain or
-  public-IP certificate does not cover `127.0.0.1`, the Server Edition pins its embedded WebView2 to
+  public-IP certificate does not cover `127.0.0.1`, Siow Host pins its embedded WebView2 to
   the **exact active leaf certificate** of its own running in-process server — only
   `https`/`wss` to `127.0.0.1` on the active port, no credentials in the URL, leaf certificate
   byte-equal to the configured one (the pin follows hot reloads automatically). Everything else is
-  cancelled. This pin applies **only** to the host's own window; the Client Edition, browsers and
+  cancelled. This pin applies **only** to the host's own window; Siow Client, browsers and
   remote endpoints always use normal Windows trust-store + name validation with no bypass.
 - **Client-side enforcement:** see [`CLIENT_GUIDE.md`](CLIENT_GUIDE.md) section 2 — scheme-less
   addresses become `https://`, remote `http://` is rejected before any request or token is sent,
   `wss://` is derived from `https://`, redirects are refused, final response/upload URLs are checked
   for downgrade, and legacy stored remote `http://` endpoints are upgraded to `https://`.
 
-### 4.4 Reverse proxy alternative (Caddy / nginx on port 443)
+### 4.3 Reverse proxy alternative (Caddy / nginx on port 443)
 
 Because Siow's Host app only accepts ports 1024–65535, the standard HTTPS port **443** requires a
 TLS-terminating reverse proxy on the same (or another reachable) computer that forwards to Siow.
@@ -419,17 +403,18 @@ Notes:
 
 ## 6. Quick checklist
 
-- [ ] Host: Siow Server Edition running, Host Dashboard shows **TCP port 8787** and **HTTPS/WSS enabled**
-      (not *Plain HTTP on 127.0.0.1 only*).
+- [ ] Host: Siow Host running, Host Dashboard shows **TCP port 8787** and **HTTPS/WSS enabled**
+      (not *Plain HTTP on 127.0.0.1 only*); optional **Public address / domain** set to the address
+      friends will use.
 - [ ] Certificate + private key files configured in Host Setup / Server configuration; the **HTTPS / WSS
       transport** panel shows the expected subject/SANs, valid dates and **Client trust** (trusted by the
       OS trust store, or a CA you deliberately installed on clients).
 - [ ] Certificate matches the address friends use — a domain name with an A record to your public IP is the
-      reliable choice. For the official managed deployment this is handled by the built-in endpoint;
-      a self-hosted deployment uses its own domain (section 4.2) or a trusted IP-SAN certificate.
-- [ ] Client endpoint uses `https://` for the same name (built-in client endpoint, build-time
-      `VITE_SIOW_SERVER_URL`, or internal `SIOW_CLIENT_ENDPOINT` / `endpoint.txt`).
-- [ ] Windows Firewall rule `Siow Server (TCP 8787)` exists (Private/Domain) and the network profile is Private
+      reliable choice (section 4.1), or a trusted IP-SAN certificate.
+- [ ] Siow Client build configured for `https://` at the same name (build-time `VITE_SIOW_SERVER_URL`, or
+      internal `SIOW_CLIENT_ENDPOINT` / `endpoint.txt`); Android and Siow Host's Connect screen use the
+      explicit `https://` address.
+- [ ] Windows Firewall rule `Siow Host (TCP 8787)` exists (Private/Domain) and the network profile is Private
       — or TCP 443/80 for a reverse proxy, with 8787 kept loopback-only.
 - [ ] Router: DHCP reservation + forwarding rule for TCP 8787 (or 443 for a proxy) — only for friends outside
       the LAN.

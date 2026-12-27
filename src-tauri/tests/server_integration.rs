@@ -37,6 +37,7 @@ fn options(data_dir: std::path::PathBuf, max_users: usize, max_upload_bytes: u64
         bind_addr: "127.0.0.1".into(),
         port: 0,
         server_name: "Test Siow".into(),
+        public_endpoint: None,
         max_users,
         max_upload_bytes,
         tls_cert: None,

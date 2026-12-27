@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use siow_lib::server::models::{
-    BootstrapOwner, GifOptions, MusicOptions, ServerOptions, DEFAULT_BIND_ADDR, DEFAULT_MAX_USERS,
-    DEFAULT_PORT,
+    normalize_public_endpoint, BootstrapOwner, GifOptions, MusicOptions, ServerOptions,
+    DEFAULT_BIND_ADDR, DEFAULT_MAX_USERS, DEFAULT_PORT,
 };
 use siow_lib::server::start_server;
 
@@ -39,7 +39,7 @@ fn arg_values(args: &[String], name: &str) -> Vec<String> {
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let default_data = dirs_data_dir().join("siow-server");
+    let default_data = dirs_data_dir();
     let data_dir = arg_value(&args, "--data-dir")
         .map(PathBuf::from)
         .unwrap_or(default_data);
@@ -48,6 +48,16 @@ async fn main() {
         .unwrap_or(DEFAULT_PORT);
     let bind_addr = arg_value(&args, "--bind").unwrap_or_else(|| DEFAULT_BIND_ADDR.into());
     let server_name = arg_value(&args, "--name").unwrap_or_else(|| "Siow".into());
+    let public_endpoint = match arg_value(&args, "--public-endpoint") {
+        Some(raw) if !raw.trim().is_empty() => match normalize_public_endpoint(&raw) {
+            Ok(value) => Some(value),
+            Err(e) => {
+                eprintln!("--public-endpoint is invalid: {e}");
+                std::process::exit(2);
+            }
+        },
+        _ => None,
+    };
     let max_upload_mb: u64 = arg_value(&args, "--max-upload-mb")
         .and_then(|v| v.parse().ok())
         .unwrap_or(100);
@@ -106,6 +116,7 @@ async fn main() {
         bind_addr,
         port,
         server_name,
+        public_endpoint,
         max_users: DEFAULT_MAX_USERS,
         max_upload_bytes: max_upload_mb * 1024 * 1024,
         tls_cert: arg_value(&args, "--tls-cert").map(PathBuf::from),
@@ -147,7 +158,8 @@ async fn main() {
 
 fn dirs_data_dir() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
-        PathBuf::from(appdata).join("Siow")
+        // Same per-user server data directory as the Siow Host desktop app.
+        PathBuf::from(appdata).join("com.siow.host").join("server")
     } else {
         PathBuf::from("./siow-data")
     }

@@ -489,6 +489,8 @@ export interface ServerInfo {
   bind_addr: string;
   tls: boolean;
   server_name: string;
+  /** Optional owner-configured public HTTPS endpoint/domain. */
+  public_endpoint?: string | null;
   local_url: string;
   lan_urls: LanAddress[];
   data_dir: string;
@@ -517,6 +519,8 @@ export interface HostConfig {
   maxUploadMb: number;
   tlsCert: string;
   tlsKey: string;
+  /** Optional public HTTPS endpoint/domain friends should use. */
+  publicEndpoint?: string;
   /** Owner-configurable maximum number of active members (positive integer, default 5). */
   maxUsers?: number;
   /** Server-wide cap on concurrent music sessions (1-8, default 2). */
@@ -543,6 +547,8 @@ export interface StoredHostConfig {
   tlsKey: string;
   configured: boolean;
   ownerUsername?: string;
+  /** Persisted optional public HTTPS endpoint/domain friends should use. */
+  publicEndpoint?: string;
   /** Persisted owner-configurable maximum number of active members. */
   maxUsers?: number;
   /** Server-wide cap on concurrent music sessions (1-8, default 2). */

@@ -721,6 +721,9 @@ pub struct ServerInfo {
     pub bind_addr: String,
     pub tls: bool,
     pub server_name: String,
+    /// Optional owner-configured public HTTPS endpoint/domain friends should use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_endpoint: Option<String>,
     pub local_url: String,
     pub lan_urls: Vec<LanAddress>,
     pub data_dir: String,
@@ -760,6 +763,11 @@ pub struct HostConfig {
     pub bind_addr: String,
     #[serde(default = "default_port")]
     pub port: u16,
+    /// Optional public HTTPS endpoint/domain that friends should use. It is
+    /// validated/normalized and stored with the Host configuration; it never
+    /// changes the local listener.
+    #[serde(default)]
+    pub public_endpoint: Option<String>,
     pub max_upload_mb: Option<u64>,
     /// Owner-configurable maximum number of active members. Persisted in the
     /// server database once the server has started; used as the initial seed
@@ -797,6 +805,107 @@ fn default_bind() -> String {
 }
 fn default_port() -> u16 {
     DEFAULT_PORT
+}
+
+fn is_loopback_endpoint_host(host: &str) -> bool {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']');
+    if h.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    h.parse::<std::net::IpAddr>()
+        .map(|ip| ip.is_loopback())
+        .unwrap_or(false)
+}
+
+/// Validate and normalize the optional public endpoint/domain that friends use.
+///
+/// Scheme-less values default to HTTPS; plain `http://` is accepted only for
+/// loopback development/testing addresses. Paths, queries, fragments and
+/// credentials are rejected. The result is `scheme://host[:port]`.
+pub fn normalize_public_endpoint(raw: &str) -> Result<String, String> {
+    let s = raw.trim();
+    if s.is_empty() || s.len() > 512 {
+        return Err("public endpoint must be 1-512 characters".into());
+    }
+    if s.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("public endpoint must not contain whitespace".into());
+    }
+    let lower = s.to_ascii_lowercase();
+    let (scheme, rest) = if lower.starts_with("https://") {
+        ("https", &s[8..])
+    } else if lower.starts_with("http://") {
+        ("http", &s[7..])
+    } else if s.contains("://") {
+        return Err("public endpoint must use https:// (or http:// on loopback only)".into());
+    } else {
+        ("https", s)
+    };
+    let authority = rest.trim_end_matches('/');
+    if authority.is_empty()
+        || authority.contains('/')
+        || authority.contains('?')
+        || authority.contains('#')
+        || authority.contains('@')
+    {
+        return Err("public endpoint must be scheme://host[:port] without path, query or credentials".into());
+    }
+    if !authority
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '[' | ']'))
+    {
+        return Err("public endpoint contains invalid characters".into());
+    }
+    let check_port = |p: &str| -> Result<(), String> {
+        let n: u16 = p
+            .parse()
+            .map_err(|_| "public endpoint has an invalid port".to_string())?;
+        if n == 0 {
+            return Err("public endpoint port must not be zero".into());
+        }
+        Ok(())
+    };
+    let host: &str;
+    if let Some(after_open) = authority.strip_prefix('[') {
+        let close = after_open
+            .find(']')
+            .ok_or_else(|| "public endpoint has an invalid IPv6 host".to_string())?;
+        host = &after_open[..close];
+        if host.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err("public endpoint has an invalid IPv6 host".into());
+        }
+        let port_part = &after_open[close + 1..];
+        if !port_part.is_empty() {
+            let p = port_part
+                .strip_prefix(':')
+                .ok_or_else(|| "public endpoint has an invalid IPv6 host".to_string())?;
+            check_port(p)?;
+        }
+    } else {
+        if authority.contains('[') || authority.contains(']') {
+            return Err("public endpoint has invalid characters".into());
+        }
+        let mut parts = authority.split(':');
+        host = parts.next().unwrap_or("");
+        if host.is_empty() {
+            return Err("public endpoint has no host".into());
+        }
+        if host.starts_with('.') || host.ends_with('.') || host.contains("..") {
+            return Err("public endpoint has an invalid host".into());
+        }
+        if let Some(p) = parts.next() {
+            check_port(p)?;
+        }
+        if parts.next().is_some() {
+            return Err("public endpoint has too many colons".into());
+        }
+    }
+    if scheme == "http" && !is_loopback_endpoint_host(host) {
+        return Err(
+            "public endpoint must use https:// for remote servers; plain http:// is only allowed for localhost development/testing"
+                .into(),
+        );
+    }
+    Ok(format!("{scheme}://{authority}"))
 }
 
 /// Synthetic voice participant used by the server-hosted music bot. It is not
@@ -1141,6 +1250,7 @@ pub struct ServerOptions {
     pub bind_addr: String,
     pub port: u16,
     pub server_name: String,
+    pub public_endpoint: Option<String>,
     pub max_users: usize,
     pub max_upload_bytes: u64,
     pub tls_cert: Option<std::path::PathBuf>,
@@ -1165,6 +1275,7 @@ impl Default for ServerOptions {
             bind_addr: DEFAULT_BIND_ADDR.into(),
             port: DEFAULT_PORT,
             server_name: "Siow".into(),
+            public_endpoint: None,
             max_users: DEFAULT_MAX_USERS,
             max_upload_bytes: 100 * 1024 * 1024,
             tls_cert: None,
@@ -1268,4 +1379,69 @@ pub struct DmConversationDto {
     pub unread: i64,
     /// True only while the two users are friends and neither has blocked the other.
     pub can_send: bool,
+}
+
+#[cfg(test)]
+mod public_endpoint_tests {
+    use super::{normalize_public_endpoint, HostConfig};
+
+    #[test]
+    fn public_endpoint_defaults_to_https_and_validates_host_port() {
+        assert_eq!(
+            normalize_public_endpoint("chat.example.com:8787").unwrap(),
+            "https://chat.example.com:8787"
+        );
+        assert_eq!(
+            normalize_public_endpoint("  https://chat.example.com/  ").unwrap(),
+            "https://chat.example.com"
+        );
+        assert_eq!(
+            normalize_public_endpoint("http://127.0.0.1:8787").unwrap(),
+            "http://127.0.0.1:8787"
+        );
+        assert_eq!(
+            normalize_public_endpoint("http://localhost:8787").unwrap(),
+            "http://localhost:8787"
+        );
+        assert_eq!(
+            normalize_public_endpoint("http://[::1]:8787").unwrap(),
+            "http://[::1]:8787"
+        );
+    }
+
+    #[test]
+    fn public_endpoint_rejects_remote_plaintext_and_malformed_values() {
+        for bad in [
+            "",
+            "   ",
+            "http://chat.example.com:8787",
+            "http://192.168.1.20:8787",
+            "http://[2001:db8::1]:8787",
+            "wss://chat.example.com:8787",
+            "https://user:pass@chat.example.com",
+            "https://chat.example.com/path",
+            "https://chat.example.com?x=1",
+            "https://chat.example.com#frag",
+            "https://chat.example.com:0",
+            "https://chat.example.com:notaport",
+            "https://",
+            "https://host with space",
+            ".example.com",
+            "example..com",
+        ] {
+            assert!(
+                normalize_public_endpoint(bad).is_err(),
+                "{bad:?} should be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn host_config_accepts_camel_case_public_endpoint() {
+        let cfg: HostConfig = serde_json::from_str(
+            r#"{"serverName":"My Home","publicEndpoint":"chat.example.com:8787"}"#,
+        )
+        .unwrap();
+        assert_eq!(cfg.public_endpoint.as_deref(), Some("chat.example.com:8787"));
+    }
 }

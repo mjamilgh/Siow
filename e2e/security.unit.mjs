@@ -50,7 +50,7 @@ const apiBundle = await build({
   logLevel: "silent",
 });
 const api = await import(`data:text/javascript;base64,${Buffer.from(apiBundle.outputFiles[0].text, "utf8").toString("base64")}`);
-const constants = await import(pathToFileURL(path.join(ROOT, "src", "lib", "constants.ts")).href);
+const official = await import(pathToFileURL(path.join(ROOT, "src", "lib", "clientOfficialEndpoint.ts")).href);
 
 // Bundle voice.ts (extensionless imports + TS) into a single ESM module in memory.
 const voiceBundle = await build({
@@ -66,8 +66,8 @@ const voice = await import(voiceUrl);
 
 console.log("Endpoint policy");
 check("official endpoints: didayaa.cv current, previous bare IP only as legacy", () => {
-  equal(constants.OFFICIAL_CLIENT_ENDPOINT, "https://didayaa.cv:8787");
-  equal(constants.LEGACY_OFFICIAL_CLIENT_ENDPOINT, "https://2.180.49.141:8787");
+  equal(official.OFFICIAL_CLIENT_ENDPOINT, "https://didayaa.cv:8787");
+  equal(official.LEGACY_OFFICIAL_CLIENT_ENDPOINT, "https://2.180.49.141:8787");
 });
 check("scheme-less public hostname/IP defaults to https://", () => {
   equal(api.normalizeServerUrl("didayaa.cv:8787"), "https://didayaa.cv:8787");

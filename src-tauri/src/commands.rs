@@ -1,8 +1,8 @@
 //! Tauri commands shared by both editions (Server and Client): settings storage,
 //! app info and opening the data folder.
 //!
-//! Host/admin commands live in `host_commands.rs` and are only compiled into the
-//! Server Edition (`host-edition` feature).
+//! Host/admin commands live in `host_commands.rs` and are only compiled into
+//! Siow Host (`host-edition` feature).
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
@@ -376,7 +376,7 @@ pub fn download_abort(download_id: String, state: State<'_, DownloadState>) -> R
 // ----------------------------------------------------------------- Client Edition
 // Client-only internal endpoint configuration and local diagnostic log. These
 // commands are registered only when building without `host-edition`, so the
-// Server Edition binary is unchanged.
+// Siow Host binary is unchanged.
 
 #[cfg(not(feature = "host-edition"))]
 fn is_loopback_host(host: &str) -> bool {
@@ -393,7 +393,7 @@ fn is_loopback_host(host: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Validate an internal Client Edition endpoint override.
+/// Validate an internal Siow Client endpoint override.
 ///
 /// Scheme-less values default to HTTPS. Plain `http://` is accepted only for
 /// loopback development/test servers; remote plaintext endpoints are rejected
@@ -553,8 +553,8 @@ mod tests {
     fn internal_endpoint_defaults_to_https_and_rejects_remote_plaintext() {
         // Scheme-less remote endpoints are upgraded to HTTPS (never HTTP).
         assert_eq!(
-            normalize_internal_endpoint("didayaa.cv:8787").unwrap(),
-            "https://didayaa.cv:8787"
+            normalize_internal_endpoint("chat.example.com:8787").unwrap(),
+            "https://chat.example.com:8787"
         );
         assert_eq!(
             normalize_internal_endpoint("  chat.example.com  ").unwrap(),
@@ -575,7 +575,7 @@ mod tests {
 
         // Remote plaintext endpoints are rejected outright, with or without a scheme.
         for bad in [
-            "http://didayaa.cv:8787",
+            "http://chat.example.com:8787",
             "http://chat.example.com",
             "HTTP://chat.example.com:8787",
             "http://192.168.1.20:8787",
@@ -615,7 +615,7 @@ mod tests {
             "https://chat.example.com:notaport",
             "https://",
             "https://host with space",
-            "didayaa.cv:8787/path",
+            "chat.example.com:8787/path",
         ] {
             assert!(
                 normalize_internal_endpoint(bad).is_err(),

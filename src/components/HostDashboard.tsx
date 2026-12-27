@@ -33,7 +33,7 @@ import { tauri } from "../lib/tauri";
 import { copyToClipboard, formatDateTime, formatUptime } from "../lib/format";
 import type { Diagnostics, Invite, User } from "../lib/types";
 import { DEFAULT_BIND_ADDR, DEFAULT_PORT, MIN_MAX_USERS } from "../lib/constants";
-import { isLoopbackHostname } from "../lib/api";
+import { isLoopbackHostname, normalizeServerUrl } from "../lib/api";
 import { useT, formatNumber, type TFn } from "../i18n";
 
 function categoryInfo(v: unknown, t: TFn): { key: "public" | "private" | "domain" | "other"; label: string } {
@@ -119,6 +119,7 @@ export function HostDashboard({ open }: { open: boolean }) {
     port: "",
     maxUploadMb: "",
     maxUsers: "",
+    publicEndpoint: "",
     tlsCert: "",
     tlsKey: "",
     maxMusicSessions: "2",
@@ -185,6 +186,7 @@ export function HostDashboard({ open }: { open: boolean }) {
       port: String(hostCfg.port),
       maxUploadMb: String(hostCfg.maxUploadMb),
       maxUsers: String(hostCfg.maxUsers ?? hostInfo?.max_users ?? server?.max_users ?? 5),
+      publicEndpoint: hostCfg.publicEndpoint ?? hostInfo?.public_endpoint ?? "",
       tlsCert: hostCfg.tlsCert ?? "",
       tlsKey: hostCfg.tlsKey ?? "",
       maxMusicSessions: String(hostCfg.maxMusicSessions ?? 2),
@@ -193,7 +195,7 @@ export function HostDashboard({ open }: { open: boolean }) {
       gifProvider: hostCfg.gifProvider ?? "",
       gifApiKey: hostCfg.gifApiKey ?? "",
     });
-  }, [open, hostCfg, hostInfo?.max_users, server?.max_users]);
+  }, [open, hostCfg, hostInfo?.max_users, hostInfo?.public_endpoint, server?.max_users]);
 
   const createInvite = async () => {
     setCreating(true);
@@ -364,6 +366,15 @@ export function HostDashboard({ open }: { open: boolean }) {
       setConfigError(t("hostDash.errGifPair"));
       return;
     }
+    let publicEndpoint = "";
+    if (cfg.publicEndpoint.trim()) {
+      try {
+        publicEndpoint = normalizeServerUrl(cfg.publicEndpoint);
+      } catch {
+        setConfigError(t("hostSetup.errEndpoint"));
+        return;
+      }
+    }
     const tlsCert = cfg.tlsCert.trim();
     const tlsKey = cfg.tlsKey.trim();
     if ((tlsCert.length > 0) !== (tlsKey.length > 0)) {
@@ -383,6 +394,7 @@ export function HostDashboard({ open }: { open: boolean }) {
       bindAddr: cfg.bindAddr,
       maxUploadMb: Math.round(mb),
       maxUsers,
+      publicEndpoint: publicEndpoint || undefined,
       tlsCert,
       tlsKey,
       maxMusicSessions,
@@ -424,6 +436,7 @@ export function HostDashboard({ open }: { open: boolean }) {
   const tsAddrs = (hostInfo?.lan_urls ?? []).filter((a) => a.kind === "tailscale");
   const otherAddrs = (hostInfo?.lan_urls ?? []).filter((a) => a.kind !== "lan" && a.kind !== "tailscale");
   const dataDir = hostInfo?.data_dir ?? appInfo?.dataDir ?? "";
+  const publicAddress = (hostInfo?.public_endpoint ?? hostCfg?.publicEndpoint ?? "").trim();
 
   const copyAddrLabel = t("hostDash.copyAddress");
 
@@ -556,6 +569,14 @@ export function HostDashboard({ open }: { open: boolean }) {
 
               {running && hostInfo ? (
                 <div className="addr-list">
+                  {publicAddress && (
+                    <AddrRow
+                      label={t("hostDash.publicAddress")}
+                      url={publicAddress}
+                      onCopy={() => void copy(publicAddress, t("common.copied"))}
+                      copyLabel={copyAddrLabel}
+                    />
+                  )}
                   <AddrRow
                     label={t("hostDash.localAddress")}
                     url={hostInfo.local_url}
@@ -830,7 +851,7 @@ export function HostDashboard({ open }: { open: boolean }) {
                           : diag.firewallRulePresent === false
                             ? t("hostDash.firewallMissing", {
                                 port,
-                                name: diag.firewallRuleName ?? `Siow Server (TCP ${port})`,
+                                name: diag.firewallRuleName ?? `Siow Host (TCP ${port})`,
                               })
                             : t("hostDash.firewallUnknown")}
                       </span>
@@ -1063,6 +1084,19 @@ export function HostDashboard({ open }: { open: boolean }) {
                     onChange={(e) => setCfg((c) => ({ ...c, serverName: e.target.value }))}
                     maxLength={48}
                   />
+                </label>
+                <label className="field">
+                  <span>{t("hostDash.publicEndpoint")}</span>
+                  <input
+                    className="input ltr"
+                    dir="ltr"
+                    value={cfg.publicEndpoint}
+                    onChange={(e) => setCfg((c) => ({ ...c, publicEndpoint: e.target.value }))}
+                    placeholder="chat.example.com:8787"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <small className="field-hint">{t("hostDash.publicEndpointHint")}</small>
                 </label>
                 <label className="field">
                   <span>{t("hostDash.port")}</span>

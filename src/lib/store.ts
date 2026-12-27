@@ -480,7 +480,7 @@ interface StoreActions {
 
 export type Store = StoreState & StoreActions;
 
-/** Host-only actions implemented in `hostActions.ts` (Server Edition only). */
+/** Host-only actions implemented in `hostActions.ts` (Siow Host only). */
 export type HostActions = Pick<
   Store,
   | "hostCreate"
@@ -2291,8 +2291,9 @@ export const useStore = create<Store>((set, get) => {
       // Stored sessions from older builds may carry a remote http:// URL or the
       // previous official bare-IP endpoint: upgrade/migrate it (never send the
       // saved token in plaintext or to the retired endpoint).
+      const upgraded = upgradeLegacyStoredEndpoint(sess.baseUrl);
       const baseUrl = normalizeServerUrl(
-        migrateLegacyOfficialEndpoint(upgradeLegacyStoredEndpoint(sess.baseUrl))
+        __SIOW_EDITION__ === "client" ? migrateLegacyOfficialEndpoint(upgraded) : upgraded
       );
       api = new ApiClient(baseUrl, sess.token);
       if (baseUrl !== sess.baseUrl) {
@@ -2421,8 +2422,14 @@ export const useStore = create<Store>((set, get) => {
         // session token/user/preferences are preserved; loopback dev URLs and
         // the internal Client Edition endpoint resolution are not affected.
         let settingsMigrated = false;
-        const migrateStoredEndpoint = (raw: string) =>
-          migrateLegacyOfficialEndpoint(upgradeLegacyStoredEndpoint(raw));
+        const migrateStoredEndpoint = (raw: string) => {
+          const upgraded = upgradeLegacyStoredEndpoint(raw);
+          // Only the Client Edition historically targeted the official endpoint;
+          // Host servers are always owner-configured and must never be rewritten.
+          return __SIOW_EDITION__ === "client"
+            ? migrateLegacyOfficialEndpoint(upgraded)
+            : upgraded;
+        };
         if (settings.lastClient?.baseUrl) {
           const migrated = migrateStoredEndpoint(settings.lastClient.baseUrl);
           if (migrated !== settings.lastClient.baseUrl) {
@@ -2475,7 +2482,7 @@ export const useStore = create<Store>((set, get) => {
         }
 
         const sess = settings.session;
-        // Host sessions are only resumed in the Server Edition (`host-edition`).
+        // Host sessions are only resumed in Siow Host (`host-edition`).
         if (sess?.mode === "host" && desktop) {
           let st = await tauri.hostStatus().catch(() => null);
           if (st?.running && st.info) {
@@ -2749,7 +2756,7 @@ export const useStore = create<Store>((set, get) => {
 
     async signOut() {
       const st = get();
-      // (host mode is handled below, Server Edition only)
+      // (host mode is handled below, Siow Host only)
       if (__SIOW_EDITION__ === "host" && st.session?.mode === "host") {
         await get().hostStopAndLeave();
         return;

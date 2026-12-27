@@ -43,6 +43,7 @@ fn options_with(
         bind_addr: "127.0.0.1".into(),
         port: 0,
         server_name: "Profile Test".into(),
+        public_endpoint: None,
         max_users: 8,
         max_upload_bytes: 1024 * 1024,
         tls_cert: None,

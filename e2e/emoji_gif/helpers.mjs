@@ -74,7 +74,7 @@ export function fillTemplate(template, vars = {}) {
 
 export const SEL = {
   channel: (name) => `.sidebar .channel:has(.channel-name:text-is("${name}"))`,
-  addressInput: 'input[placeholder="chat.example.com or didayaa.cv:8787"]',
+  addressInput: 'input[placeholder="chat.example.com or https://chat.example.com:8787"]',
   loginUser: 'form.auth-form input[autocomplete="username"]',
   loginPass: 'form.auth-form input[autocomplete="current-password"]',
   submit: 'form.auth-form button[type="submit"]',

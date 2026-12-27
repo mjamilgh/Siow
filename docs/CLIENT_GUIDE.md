@@ -1,11 +1,12 @@
-# Siow — Client Guide (Siow Client Edition)
+# Siow — Client Guide
 
-This guide is for friends joining Siow. **Siow Client Edition** (`Siow-Client-Setup-x64.exe`)
+This guide is for friends joining Siow. **Siow Client** (`Siow-Client-Setup-x64-<version>.exe`)
 contains only the client. Hosting, the Host Dashboard, server configuration and administration are
-not part of this edition.
+not part of this product; the server is operated by someone running **Siow Host** (see
+[`HOST_GUIDE.md`](HOST_GUIDE.md)).
 
-The Client Edition connects **automatically** to its configured Siow server. There is no server
-address, host or port to type, and the connection address is never displayed in the app.
+Siow Client connects **automatically** to its configured Siow server. There is no server address,
+host or port to type, and the connection address is never displayed in the app.
 
 ## 1. Install and sign in
 
@@ -25,8 +26,9 @@ address, host or port to type, and the connection address is never displayed in 
    the 8-character single-use code from the host, choose a display name, a username (3–24
    characters: letters, digits, `.`, `_`, `-`) and a password (at least 8 characters), then click
    **Create account & connect**.
-   - If the server already has 5 accounts, the register tab shows a notice that the server has
-     reached its maximum number of members.
+   - If the server has already reached its configured member limit (5 accounts by default, as set
+     by the host), the register tab shows a notice that the server has reached its maximum number of
+     members.
 4. **Returning user**: open the **Sign in** tab, enter username and password and click **Sign in**.
    After the first successful sign-in, your username and session token are saved on this computer.
 5. **Next launches**: Siow connects and signs you in automatically using the saved session. If the
@@ -39,7 +41,7 @@ new one.
 
 ## 2. Connection security (HTTPS + WSS)
 
-Everything the Client Edition sends to the Siow server — sign-in, session tokens, messages, file
+Everything Siow Client sends to the Siow server — sign-in, session tokens, messages, file
 uploads and downloads, heartbeat, and voice / screen-share signaling — travels over **HTTPS and
 WSS on one TCP port** (default **8787**). WebRTC voice and screen media do not pass through the
 Siow server; they are encrypted separately between participants (see below).
@@ -54,13 +56,13 @@ Siow server; they are encrypted separately between participants (see below).
   If validation fails you see the ordinary **Can't connect right now** card, the app keeps
   retrying, and a diagnostic line is written to `client.log`. Ask the host to fix the certificate.
 - **No plaintext, no downgrade:** remote servers must use `https://` / `wss://`. An address entered
-  without a scheme (Server Edition's *Connect to a server* screen or an internal override) is
-  treated as `https://`. Plain `http://` / `ws://` is accepted **only** for loopback
-  (`127.0.0.1`, `localhost`, `::1`) development and automated tests. Redirects are refused, and
-  the app blocks any attempt to bounce an HTTPS request or upload down to plaintext HTTP. Saved
-  endpoints from older versions that used remote `http://` are upgraded to `https://` when loaded
-  and are never contacted in plaintext. A saved session for the retired official bare-IP endpoint is
-  migrated to the current official HTTPS endpoint while keeping the session and user data.
+  without a scheme (Siow Host's *Connect to a server* screen or an internal override) is treated as
+  `https://`. Plain `http://` / `ws://` is accepted **only** for loopback (`127.0.0.1`, `localhost`,
+  `::1`) development and automated tests. Redirects are refused, and the app blocks any attempt to
+  bounce an HTTPS request or upload down to plaintext HTTP. Saved endpoints from older versions that
+  used remote `http://` are upgraded to `https://` when loaded and are never contacted in plaintext;
+  saved sessions for a legacy endpoint are migrated to the HTTPS endpoint of that Client build while
+  keeping the session and user data when applicable.
 - **Voice and screen media — DTLS-SRTP:** WebRTC audio and video are encrypted directly between
   participants with **DTLS-SRTP**. The server only relays call signaling and never receives media
   keys. The voice room shows a per-peer badge derived from the browser's real
@@ -177,7 +179,7 @@ Siow server; they are encrypted separately between participants (see below).
   available), username and password. Changes apply the next time you join voice.
 - **Settings → General**: interface language (Persian RTL default / English), account and
   connection status, data folder, and sign out (optionally **Sign out of this server?** confirms
-  first). The server address is not shown in the Client Edition.
+  first). The server address is not shown in Siow Client.
 
 ## 4. If you cannot connect
 
@@ -190,7 +192,7 @@ Siow server; they are encrypted separately between participants (see below).
 | **Connection lost. Reconnecting...** banner while using the app | Usually a short network drop or a host restart. Wait for the automatic reconnect (or press **Reconnect now**). Chat history stays visible; the ping pill shows `-- ms` until the connection is back. |
 | Back at the sign-in screen with *Your session has expired* | Your saved session is no longer valid on the server. Sign in again with your username and password. |
 | Ping pill shows `-- ms` | No heartbeat response is available (connecting, reconnecting or server busy). If it persists while the connection is up, check your network. |
-| "This server already has the maximum number of members" | The server already has 5 accounts. |
+| "This server already has the maximum number of members" | The server has reached its configured member limit (5 accounts by default, as set by the host). |
 | Invitation code rejected | Codes are single-use and case-insensitive (they are stored upper-case); ask the host for a new code. |
 | Voice connects but no audio / peer failed | Check Windows microphone permissions, select the right microphone in Settings, and ask the host about TURN if you are on restrictive networks (mobile hotspot, strict office Wi-Fi). |
 | Voice badge shows **Verifying media encryption…** for a long time, or **Media encryption unverified** | The WebRTC encrypted transport has not been confirmed. Wait a few seconds; if it stays unverified, leave and rejoin voice, and check that your network/TURN relay allows UDP (or TURN over TLS). Do not treat the call as verified until the **Media encrypted (DTLS-SRTP)** badge appears. |
@@ -217,26 +219,25 @@ computer). See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) for the host-side setup.
 - **Local diagnostics**: connection failures, certificate rejections and automatic retry attempts
   are logged only to `%APPDATA%\com.siow.client\client.log`. They are never shown in the UI, and
   never contain passwords, session tokens or certificate private keys.
-- **Internal server endpoint**: the Client Edition ships with the official server endpoint compiled
-  in (defined in `vite.config.ts` / `src/lib/constants.ts`; override at build time with the
-  `VITE_SIOW_SERVER_URL` build variable, see `.env.client.example`). For a test or self-hosted
-  deployment the endpoint can be overridden on a computer without rebuilding: set the
+- **Internal server endpoint**: Siow Client connects to the HTTPS endpoint compiled into the Client
+  build (`VITE_SIOW_SERVER_URL` at build time, see `.env.client.example`; the built-in default comes
+  from the build configuration in `vite.config.ts` and `src/lib/clientOfficialEndpoint.ts`). To
+  connect Siow Client to another Siow Host (for example your own), build it with that Host's
+  `https://<domain>[:port]` or override the endpoint on a computer without rebuilding: set the
   `SIOW_CLIENT_ENDPOINT` environment variable or create
   `%APPDATA%\com.siow.client\endpoint.txt` containing one line (`https://host[:port]` or just
   `host[:port]` — a missing scheme means `https://`). Remote `http://` values are rejected; plain
   `http://127.0.0.1:<port>` / `http://localhost:<port>` is accepted only for local development and
   automated tests. An invalid override is ignored (with a line in `client.log`) and the built-in
-  endpoint is used. This is internal configuration only — the Client Edition UI has no networking
-  screens and never displays the endpoint. Legacy migration only matches the exact retired official
-  bare-IP endpoint (same host/port/path stored as `http://` or `https://`); custom endpoints, other
-  ports/paths and loopback values are never rewritten.
-- **Official managed deployment vs. self-hosting**: the official managed server's DNS records,
-  certificate files, ACME account and renewal automation are maintained privately and are not
-  documented in this repository (see [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1). A self-hosted
-  deployment should use `https://<your-domain>` with a publicly trusted certificate whose
-  subjectAltName matches that name, configured through `VITE_SIOW_SERVER_URL` or the internal
-  endpoint override. See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.2 for the generic own-domain
-  requirements.
+  endpoint is used. This is internal configuration only — the Siow Client UI has no networking
+  screens and never displays the endpoint. Legacy migration only matches the exact retired bare-IP
+  endpoint of the built-in build configuration (same host/port/path stored as `http://` or
+  `https://`); custom endpoints, other ports/paths and loopback values are never rewritten.
+- **Self-hosting a server:** install **Siow Host** (`Siow-Host-Setup-x64-<version>.exe`) on the
+  computer that will run the server, complete first-run setup, and point each friend's Siow Client
+  (or the Android client) at that Host's `https://<your-domain>` address with a certificate from a
+  trusted CA whose subjectAltName matches the name. See [`HOST_GUIDE.md`](HOST_GUIDE.md) and
+  [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.
 
 ## 5. Your data
 

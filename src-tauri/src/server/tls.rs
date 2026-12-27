@@ -129,7 +129,7 @@ pub struct TlsManager {
 }
 
 pub fn crypto_provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 fn rfc3339(unix: i64) -> String {
@@ -437,7 +437,7 @@ impl TlsManager {
     }
 
     /// DER bytes of the leaf certificate currently served by the listener.
-    /// Used only by the Host Edition desktop shell to pin its own WebView2
+    /// Used only by the Siow Host desktop shell to pin its own WebView2
     /// connection to the local `https://127.0.0.1:<port>` listener.
     pub fn active_leaf_der(&self) -> Option<Vec<u8>> {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());

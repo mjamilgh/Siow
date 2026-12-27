@@ -344,6 +344,7 @@ impl TestServer {
             bind_addr: "127.0.0.1".into(),
             port: 0,
             server_name: "Music Test Siow".into(),
+            public_endpoint: None,
             max_users: 5,
             max_upload_bytes: 1024 * 1024,
             tls_cert: None,

@@ -162,7 +162,7 @@ fn prefs_file(app: &AppHandle) -> PathBuf {
     let dir = app
         .path()
         .app_data_dir()
-        .unwrap_or_else(|_| std::env::temp_dir().join("com.siow.server"));
+        .unwrap_or_else(|_| std::env::temp_dir().join("com.siow.host"));
     let _ = std::fs::create_dir_all(&dir);
     dir.join("desktop.json")
 }

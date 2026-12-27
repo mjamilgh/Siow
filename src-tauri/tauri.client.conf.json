@@ -25,7 +25,7 @@
   },
   "bundle": {
     "shortDescription": "Connect to a private Siow server for chat, voice and screen sharing",
-    "longDescription": "Siow Client Edition connects to an existing Siow server (hosted by a friend on their own Windows computer) using the server address and an invitation code. Chat, voice calls, screen sharing and file sharing are all included. Hosting and server administration are not part of this edition.",
+    "longDescription": "Siow Client connects to an existing Siow server using the server address and an invitation code. Chat, voice calls, screen sharing and file sharing are all included. Hosting and server administration are not part of Siow Client.",
     "windows": {
       "webviewInstallMode": {
         "type": "embedBootstrapper"

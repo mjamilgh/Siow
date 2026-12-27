@@ -4,8 +4,8 @@ import { hostEn, hostFa } from "./hostDictionary";
 
 export type Lang = "fa" | "en";
 
-// Host administration strings are only merged in the Server Edition build. The
-// literal `__SIOW_EDITION__` is replaced at build time, so the Client Edition
+// Host administration strings are only merged in the Siow Host build. The
+// literal `__SIOW_EDITION__` is replaced at build time, so the Siow Client
 // bundle drops `hostDictionary.ts` entirely.
 const dicts: Record<Lang, Record<string, string>> =
   __SIOW_EDITION__ === "host"

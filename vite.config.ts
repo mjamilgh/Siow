@@ -1,9 +1,10 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
+import { OFFICIAL_CLIENT_ENDPOINT } from "./src/lib/clientOfficialEndpoint";
 
 // Two editions are produced from this shared codebase:
-//   host   (default, mode "production"/"development") -> Siow Server Edition (host + client)
-//   client (mode "client", see .env.client)            -> Siow Client Edition (client only)
+//   host   (default, mode "production"/"development") -> Siow Host (host + client)
+//   client (mode "client", see .env.client)            -> Siow Client (client only)
 // The edition is compiled into the bundle as the literal `__SIOW_EDITION__`, so host-only
 // screens and Tauri bridge calls are removed from the client bundle at build time.
 function isLoopbackHost(hostname: string): boolean {
@@ -76,12 +77,19 @@ export function validateClientEndpoint(raw: string): string {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "VITE_");
-  const edition = env.VITE_SIOW_EDITION === "client" ? "client" : "host";
-  // Official Siow server endpoint for the Client Edition. A deployment can
-  // override it at build time via VITE_SIOW_SERVER_URL; installed clients can
-  // further override it through the internal endpoint config read by the
-  // `get_client_endpoint` Tauri command (no rebuild required).
-  const clientEndpoint = validateClientEndpoint(env.VITE_SIOW_SERVER_URL || "https://didayaa.cv:8787");
+  const edition = mode === "client" || env.VITE_SIOW_EDITION === "client" ? "client" : "host";
+  // The Client endpoint (and owner-specific defaults) is only ever compiled
+  // into the Client Edition. Host builds ignore all endpoint environment
+  // variables and never load .env.client, so a Host installer cannot inherit
+  // an existing deployment's server address.
+  const clientEndpoint =
+    edition === "client"
+      ? validateClientEndpoint(
+          loadEnv("client", ".", "VITE_").VITE_SIOW_SERVER_URL ||
+            env.VITE_SIOW_SERVER_URL ||
+            OFFICIAL_CLIENT_ENDPOINT
+        )
+      : "";
   return {
     plugins: [react()],
     define: {

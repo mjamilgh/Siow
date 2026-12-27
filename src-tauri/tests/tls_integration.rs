@@ -121,6 +121,7 @@ fn base_options(data_dir: PathBuf) -> ServerOptions {
         bind_addr: "127.0.0.1".into(),
         port: 0,
         server_name: "TLS Siow".into(),
+        public_endpoint: None,
         max_users: 5,
         max_upload_bytes: 64 * 1024,
         tls_cert: None,
@@ -208,7 +209,7 @@ fn tls_client_config(
         roots.add(cert.unwrap()).unwrap();
     }
     let config = ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::aws_lc_rs::default_provider(),
+        rustls::crypto::ring::default_provider(),
     ))
     .with_protocol_versions(versions)
     .unwrap()

@@ -29,7 +29,7 @@ pub fn run() {
             Ok(())
         });
 
-    // Siow Server Edition: full host administration + client features.
+    // Siow Host: full host administration + client features.
     #[cfg(feature = "host-edition")]
     let builder = builder
         .manage(host_commands::HostState::default())
@@ -65,7 +65,7 @@ pub fn run() {
             host_commands::get_public_ip,
         ]);
 
-    // Siow Client Edition: only client-safe commands are registered; no host command,
+    // Siow Client: only client-safe commands are registered; no host command,
     // server module or embedded server code exists in this binary.
     #[cfg(not(feature = "host-edition"))]
     let builder = builder.invoke_handler(tauri::generate_handler![

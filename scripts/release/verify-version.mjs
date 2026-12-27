@@ -42,6 +42,8 @@ const packageLock = JSON.parse(read("package-lock.json"));
 const cargoToml = read("src-tauri/Cargo.toml");
 const cargoLock = read("src-tauri/Cargo.lock");
 const tauriConfig = JSON.parse(read("src-tauri/tauri.conf.json"));
+const tauriHostConfig = JSON.parse(read("src-tauri/tauri.server.conf.json"));
+const tauriClientConfig = JSON.parse(read("src-tauri/tauri.client.conf.json"));
 const gradle = read("android/app/build.gradle.kts");
 const apiTs = read("src/lib/api.ts");
 const androidClient = read("android/app/src/main/java/com/siow/mobile/data/ApiClient.kt");
@@ -76,6 +78,22 @@ const observed = {
     "Android clientVersion",
   ),
 };
+
+if (!packageJson.scripts?.["build:installer:client"] || !packageJson.scripts?.["build:installer:host"]) {
+  fail("package.json must define build:installer:client and build:installer:host");
+}
+for (const [label, config, productName, identifier] of [
+  ["src-tauri/tauri.conf.json", tauriConfig, "Siow Host", "com.siow.host"],
+  ["src-tauri/tauri.server.conf.json", tauriHostConfig, "Siow Host", "com.siow.host"],
+  ["src-tauri/tauri.client.conf.json", tauriClientConfig, "Siow Client", "com.siow.client"],
+]) {
+  if (config.productName !== productName) {
+    fail(`${label} productName must be "${productName}", found ${JSON.stringify(config.productName)}`);
+  }
+  if (config.identifier !== identifier) {
+    fail(`${label} identifier must be "${identifier}", found ${JSON.stringify(config.identifier)}`);
+  }
+}
 
 const mismatches = Object.entries(observed).filter(([, value]) => value !== version);
 if (mismatches.length > 0) {

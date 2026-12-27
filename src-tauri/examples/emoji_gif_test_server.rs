@@ -69,6 +69,7 @@ async fn main() {
         bind_addr,
         port,
         server_name,
+        public_endpoint: None,
         max_users: 5,
         max_upload_bytes: max_upload_mb * 1024 * 1024,
         tls_cert: None,

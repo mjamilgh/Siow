@@ -884,6 +884,9 @@ fn validate_options(options: &ServerOptions) -> Result<(), ServerError> {
     if options.max_upload_bytes > 4 * 1024 * 1024 * 1024 {
         return Err(ServerError::Config("max upload size must be at most 4 GB".into()));
     }
+    if let Some(public_endpoint) = &options.public_endpoint {
+        normalize_public_endpoint(public_endpoint).map_err(ServerError::Config)?;
+    }
     let name = options.server_name.trim();
     if name.is_empty() || name.chars().count() > 48 {
         return Err(ServerError::Config("server name must be 1-48 characters".into()));
@@ -1093,6 +1096,7 @@ fn finish_handle(
         bind_addr: options.bind_addr.clone(),
         tls,
         server_name: options.server_name.trim().to_string(),
+        public_endpoint: options.public_endpoint.clone(),
         local_url: local_url.clone(),
         lan_urls,
         data_dir: data_dir.to_string_lossy().to_string(),

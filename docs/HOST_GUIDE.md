@@ -1,89 +1,121 @@
-# Siow — Host Mode Guide (Server Edition)
+# Siow Host Guide
 
-This guide is for the person who installs **Siow Server Edition** and hosts the server on their own
-Windows computer. The host has all client features too: you can chat, join voice, share your screen and
-send files while the server is running.
+This guide is for the person who installs **Siow Host** and runs a Siow server on their own Windows
+computer. Siow is distributed as **two separate products** from the same codebase:
 
-> Up to **5 accounts** can exist on one Siow server (the host counts as one).
+| Product | Installer (release asset) | Purpose |
+| --- | --- | --- |
+| **Siow Host** | `Siow-Host-Setup-x64-<version>.exe` | Creates and operates an independent Siow server: embedded server runtime, first-run setup, Host Dashboard, invitations, network/TLS diagnostics and administration — **plus** the full client experience, so the host can chat, join voice, share a screen and send files while hosting. |
+| **Siow Client** | `Siow-Client-Setup-x64-<version>.exe` | Connects to an existing Siow server as a member. Client only: no server runtime, no Host Dashboard, no administration features. |
+| **Siow for Android** | `Siow-Android-<version>.apk` | Native Android client that connects to a Siow server. |
+
+Each Siow Host installation is completely independent:
+
+- A fresh Host install starts with **no owner data, no preconfigured server, no certificate/key, no
+  database and no saved credentials**. You create your own server name, owner (first admin) account,
+  HTTPS certificate/key, domain/public address, network settings and database during first-run setup.
+- The new Host creates its own data folder `%APPDATA%\com.siow.host` with a new SQLite database,
+  fresh password hashes and randomly generated session tokens. It never reads, imports, connects to
+  or deletes another installation's data, and it never auto-connects to any server.
+- **No cloud account, VPS, managed hosting or paid service is required by Siow itself.** To reach
+  friends outside your local network you need a domain/address that points to your computer and a
+  certificate those clients trust (see [Domain and TLS](#4-domain-and-tls) and
+  [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md)).
+
+> The default member limit is **5** accounts (the owner counts as one). You can choose any positive
+> whole number during setup or later in the Host Dashboard.
 
 ## 1. Transport security in one minute
 
-- Everything between Siow clients and the server — sign-in, sessions, messages, files, heartbeat, voice
-  and screen-share signaling — uses **HTTPS and WSS on one TCP port** (default **8787**). Official
-  managed Client builds target the official hosted deployment (see [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1).
-- The embedded server refuses to start without valid certificates when it listens on anything other than
-  loopback (`0.0.0.0`). There is **no plaintext fallback** for network binds.
-- Plain HTTP/WS is allowed **only** when *Listen on* is set to **This computer only (127.0.0.1)** — a local
-  development/test mode with an explicit acknowledgement.
-- The TLS configuration prefers **TLS 1.3** and keeps **TLS 1.2** as the compatibility floor. ALPN is
-  restricted to `http/1.1`; TLS early data (0-RTT) is not enabled.
-- Certificates must be valid (not expired, not yet valid), contain a DNS or IP subjectAltName, match the
-  private key, and be **trusted by the computers that connect**. Clients validate against the operating
-  system trust store and have no bypass option. Self-signed certificates work for the host's own app
-  (see below) but are rejected by ordinary remote clients.
+- Everything between Siow clients and the server — sign-in, sessions, messages, files, heartbeat,
+  voice and screen-share signaling — uses **HTTPS and WSS on one TCP port** (default **8787**).
+- The embedded server refuses to start without a valid certificate and private key when it listens
+  on anything other than loopback (`0.0.0.0`). There is **no plaintext fallback** for network binds
+  and no silent downgrade.
+- Plain HTTP/WS is allowed **only** when *Listen on* is set to **This computer only (127.0.0.1)** —
+  a local development/test mode with an explicit acknowledgement.
+- The TLS stack prefers **TLS 1.3** and keeps **TLS 1.2** as the compatibility floor. ALPN is
+  restricted to `http/1.1`; TLS early data (0-RTT) is disabled.
+- Certificates must be valid (not expired, not yet valid), contain a DNS or IP subjectAltName, match
+  the private key, and be **trusted by the computers that connect**. Clients validate against the
+  operating system trust store and have no bypass option. Self-signed certificates work for the
+  host's own app window (see below) but are rejected by ordinary remote clients.
 - The host app's own window connects to `https://127.0.0.1:<port>` (and `wss://127.0.0.1:<port>/ws`).
-  Because that loopback address does not match a public domain certificate, the Server Edition pins its
-  WebView2 to the **exact active leaf certificate** of its own running server. This pin applies only to
-  the host's embedded window; it never affects remote clients or browsers.
+  Because that loopback address does not match a public domain certificate, Siow Host pins its
+  WebView2 to the **exact active leaf certificate** of its own running server. This pin applies only
+  to the host's embedded window; it never affects remote clients or browsers.
+- The certificate and private key are read **in place** at the paths you configure. They are never
+  copied into the app data folder, logged or sent to clients. Only the file paths are stored in
+  `settings.json`.
 
 See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) for obtaining a certificate (domain + ACME client or a
-TLS-terminating reverse proxy) and for the public-IP vs. domain details.
+TLS-terminating reverse proxy) and for public IP, DNS and firewall details.
 
-## 2. First-run setup
+## 2. Install and first-run setup
 
-1. Install and open **Siow Server** (`Siow-Server-Setup-x64.exe`).
-2. On the welcome screen choose **Host a server → Set up my server**.
+1. Download `Siow-Host-Setup-x64-<version>.exe` from the GitHub Releases page, verify its SHA-256
+   against `SHA256SUMS.txt`, and run it. The installer is per-user (no administrator rights required),
+   installs to `%LOCALAPPDATA%\Siow Host`, and creates the **Siow Host** Start Menu shortcut.
+2. Open **Siow Host** from the Start Menu. The welcome screen offers **Host a server → Set up my
+   server** and **Join a friend → Connect to a server**. Choose **Set up my server**.
 3. Fill in the setup form:
 
    | Field | Notes |
    | --- | --- |
    | Server name | 1–48 characters, shown to everybody (default `Siow`) |
-   | Your display name | 1–32 characters, shown in chat and voice |
-   | Username | 3–24 characters: letters, digits, `.`, `_`, `-` (this is the owner account) |
-   | Password / Confirm password | At least 8 characters |
-   | Port | Default **8787**. One TCP port serves the HTTPS API, WSS messaging/signaling and files. Valid range 1024–65535. |
-   | Listen on | **All network interfaces (`0.0.0.0`)** by default so friends can connect — this **requires certificates**. Choose *This computer only (127.0.0.1)* for local development/tests. |
+   | Public address friends will use (optional) | Your domain or public HTTPS address, for example `chat.example.com:8787`. A missing scheme becomes `https://`; plain `http://` is accepted only for loopback (`127.0.0.1` / `localhost` / `::1`). Paths, queries, fragments and credentials are rejected. Shown as the primary address in the Host Dashboard; does not change the local listener. |
+   | Maximum active members | Default `5`. Any positive whole number. Stored in the server database; lowering it later never removes existing members. |
    | Maximum attachment size (MB) | 1–4096, default 100 |
+   | Port | Default **8787**. One TCP port serves the HTTPS API, WSS messaging/signaling and files. Valid range 1024–65535. |
+   | Listen on | **All network interfaces (recommended for friends)** binds `0.0.0.0` so friends can connect — this **requires certificates**. Choose *This computer only (127.0.0.1)* for local development/tests. |
+   | Your display name | 1–32 characters, shown in chat and voice |
+   | Username | 3–24 characters: letters, digits, `.`, `_`, `-` (this becomes the owner / first admin account) |
+   | Password / Confirm password | At least 8 characters |
    | Certificate file (`.pem` / `.crt`) | PEM certificate (or full chain) for the domain name friends use. Read in place — never copied or logged. |
    | Private key file (`.pem` / `.key`) | Unencrypted PEM private key matching the certificate (PKCS#1, PKCS#8 or SEC1; exactly one key). Never copied, logged or returned to clients. |
-   | Confirmation checkbox | Required when certificates are set: *I confirm the certificate is publicly trusted and matches the address friends will use*. |
-   | Start the server automatically when Siow opens | Enabled by default |
+   | Confirmation checkbox | Required when certificates are set: *I confirm the certificate is publicly trusted and matches the address friends will use* |
+   | Start the server automatically when Siow Host opens | Enabled by default |
 
 4. **Plain HTTP (loopback only)**: if you leave the certificate fields empty, you may only choose
    *This computer only (127.0.0.1)* and tick *I understand and allow plain HTTP only on 127.0.0.1 for
    local development/testing*. Without HTTPS, messages and files are **not encrypted in transit**; this
-   mode exists for local development and automated tests only. The server itself rejects plaintext on any
-   non-loopback address.
-5. Click **Create & start server**. Siow validates the TLS material (if provided), creates the SQLite
-   database and starts listening on the chosen port, signs you in as the owner and opens the server. If
-   the certificate is invalid, expired, not yet valid, has no subjectAltName, does not match the key or
-   cannot be parsed, startup fails with a TLS error and the server does **not** fall back to HTTP.
+   mode exists for local development and automated tests only. The server itself rejects plaintext on
+   any non-loopback address.
+5. Click **Create & start server**. Siow validates the TLS material (if provided), creates a **new**
+   SQLite database under `%APPDATA%\com.siow.host\server\siow.db`, starts listening on the chosen
+   port, signs you in as the owner and opens the server. If the certificate is invalid, expired, not
+   yet valid, has no subjectAltName, does not match the key or cannot be parsed, startup fails with a
+   TLS error and the server does **not** fall back to HTTP.
 
-Everything is stored on this computer (see *Data & backup* below). No cloud account, VPS or paid service
-is used by Siow itself. A publicly trusted certificate normally requires a domain name that you control
-(see [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md)).
+The owner account is the first administrator: it can create invitation codes, manage the server and
+change its configuration. Passwords are stored only as salted **Argon2** hashes. Siow Host has no
+default or shared admin account, and does not provide remote password recovery — keep the owner
+credentials safe and keep backups (see [Data, backups and recovery](#6-data-backups-and-recovery)).
+
+Everything is stored on this computer. A publicly trusted certificate normally requires a domain name
+that you control (see [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md)).
 
 ## 3. Host Dashboard
 
 Open the **Host Dashboard** from the server icon in the sidebar header or the user bar at the bottom of
 the sidebar (only the host's own session sees it).
 
-- **Status card** — running/stopped, server name, **TCP port 8787** pill, transport badge
-  (**HTTPS/WSS enabled** or **Plain HTTP on 127.0.0.1 only**) and **Start server / Stop server / Refresh**
-  buttons. Stopping the server disconnects everybody; messages, files and accounts stay on disk. Start it
-  again with **Start server** (this is also how configuration changes are applied).
-- **Stats** — uptime, online now, total members (out of 5) and people in voice.
-- **Addresses** — local (`https://127.0.0.1:8787` when TLS is enabled), LAN (`https://<lan-ip>:8787`,
-  e.g. `https://192.168.1.20:8787` — remote/LAN clients still need a certificate whose SAN matches the
-  address they type), optional Tailscale/overlay address, and the other addresses reported by the server.
-  Use the copy button to copy the address for diagnostics, for the Server Edition's *Connect to a server*
-  screen, or for sharing with another host. (The **Client Edition** connects automatically to its
-  configured server endpoint, so its users never type an address.)
+- **Server status** — running/stopped, server name, **TCP port 8787** pill, transport badge
+  (**HTTPS/WSS enabled** or **Plain HTTP on 127.0.0.1 only**) and **Start server / Stop server /
+  Refresh** buttons. Stopping the server disconnects everybody; messages, files and accounts stay on
+  disk. Start it again with **Start server** (this is also how configuration changes are applied).
+- **Stats** — uptime, online now, total members (out of your member limit) and people in voice.
+- **Address for friends** — the optional **Public address** you configured (shown first), local
+  (`https://127.0.0.1:8787` when TLS is enabled), LAN (`https://<lan-ip>:8787`, e.g.
+  `https://192.168.1.20:8787` — remote/LAN clients still need a certificate whose SAN matches the
+  address they use), optional Tailscale/overlay address, and the other addresses reported by the
+  server. Use the copy button to copy an address for a friend, for Siow Host's *Connect to a server*
+  screen, or for diagnostics.
 - **Network diagnostics** (while running) — **Run diagnostics** checks:
   - local TCP listening and, when TLS is enabled, a real local TLS handshake + HTTPS `/api/health`
     request, plus the **HTTPS / WSS transport** panel described below;
   - each LAN interface address (TCP reachable);
-  - Windows Firewall rule presence for **`Siow Server (TCP 8787)`** (or your custom port), with a
+  - Windows Firewall rule presence for **`Siow Host (TCP 8787)`** (or your custom port), with a
     **Create firewall rule** button. Windows shows a UAC prompt; the rule opens inbound TCP 8787 only.
     By default the rule covers the *Private* and *Domain* profiles; tick *Also allow on Public networks*
     only if you really use a public network profile;
@@ -117,103 +149,122 @@ the sidebar (only the host's own session sees it).
   listener without dropping connections. A broken, mismatched or expired renewal is rejected and the
   previous, known-good certificate stays active; the failure appears in the panel as *Last reload
   failed* and in the host log. You can also click **Reload certificates** to apply a change immediately.
-  For a self-hosted deployment, configure your own ACME client or manual renewal process to write
-  renewed PEM files to the configured certificate and key paths; Siow hot-reloads them within 30
-  seconds. The official managed deployment's renewal automation is maintained privately (see
-  [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §4.1).
-- **Server configuration** — edit server name, port, maximum attachment size, listen address
-  (`0.0.0.0` / `127.0.0.1`), the **certificate / private key file paths** (PEM), and the music bot
-  settings (**Maximum concurrent music sessions**, **Plain HTTP music host exceptions**, optional
-  **Jamendo client ID** — see §8). Both TLS paths must be provided together or left both empty;
-  listening on all interfaces without certificates is refused when saving. **Save configuration** stores
-  the settings; **stop and start the server** to apply them (music settings also take effect on the next
-  server start). This is how an existing server (including one migrated from an older plaintext
-  configuration) gets HTTPS without recreating accounts or data.
-- **Router port forwarding** — built-in step-by-step instructions for forwarding **only TCP 8787** to this
-  computer. No other router ports are required for chat, voice or screen sharing: WebRTC media is
-  peer-to-peer and needs no inbound router ports. The optional coturn relay paragraph lists coturn's own
-  ports (UDP/TCP 3478 and the relay range you configure, e.g. UDP 49160–49200) **only if you deliberately
-  run coturn**.
+- **Server configuration** — edit the server name, optional **Public address / domain**, port,
+  maximum attachment size, listen address (`0.0.0.0` / `127.0.0.1`), the **certificate / private key
+  file paths** (PEM), the **Maximum active members** limit, and the optional music/GIF settings
+  described below. Both TLS paths must be provided together or left both empty; listening on all interfaces
+  without certificates is refused when saving. **Save configuration** stores the settings. The member
+  limit is persisted in the server database and applies immediately while the server is running
+  (lowering it never removes existing members); other changes take effect after you **stop and start
+  the server** (music and GIF settings also take effect on the next server start). This is how an
+  existing server gets a new domain/certificate or a changed port without recreating accounts or data.
+- **Router port forwarding** — built-in step-by-step instructions for forwarding **only TCP 8787**
+  (or your configured port) to this computer. No other router ports are required for chat, voice or
+  screen sharing: WebRTC media is peer-to-peer and needs no inbound router ports. The optional coturn
+  relay paragraph lists coturn's own ports (UDP/TCP 3478 and the relay range you configure, e.g.
+  UDP 49160–49200) **only if you deliberately run coturn**.
 - **CGNAT and restrictive ISPs** — explains the CGNAT situation and overlay/reverse-proxy options.
-- **Invitation codes** — create single-use 8-character codes with **New invite code**. Copy a code and send it
-  privately to one friend. Each code creates exactly one account; a failed registration does not consume the
-  code. Revoke unused codes at any time.
-- **Members (n/5)** — list of accounts with owner badge and online status.
-- **Data folder** — shows the server data directory and has **Open data folder**.
+- **Invitation codes** — create single-use 8-character codes with **New invite code**. Copy a code and
+  send it privately to one friend. Each code creates exactly one account; a failed registration does
+  not consume the code. Revoke unused codes at any time.
+- **Members (n/max)** — list of accounts with owner badge and online status.
+- **Data folder** — shows the server data directory (`%APPDATA%\com.siow.host`) and has **Open data
+  folder**.
 
 ### Upgrading an older host configuration
 
-Existing databases, accounts, Argon2 password hashes, sessions, invitations, messages and files are kept
-unchanged. On first start after the upgrade:
+Existing databases, accounts, Argon2 password hashes, sessions, invitations, messages and files are
+kept unchanged when you install a newer Siow Host build over the same installation. On first start
+after the upgrade:
 
-- If the old configuration listened on all interfaces **without** certificates, Siow moves the listen
+- If an old configuration listened on all interfaces **without** certificates, Siow moves the listen
   address to `127.0.0.1` so the server is not exposed in plaintext. Add certificate and key paths in
-  **Host Dashboard → Server configuration**, save, stop and start the server, and switch *Listen on* back
-  to all interfaces when the certificate is ready.
-- Old stored remote `http://` endpoints are rewritten to `https://`. On Client Edition, a saved session
-  for the retired official bare-IP endpoint is migrated to the current official HTTPS endpoint
-  while keeping the session, user data and preferences; custom endpoints, other ports/paths and
+  **Host Dashboard → Server configuration**, save, stop and start the server, and switch *Listen on*
+  back to all interfaces when the certificate is ready.
+- Old stored remote `http://` endpoints are rewritten to `https://`. On Siow Client, saved sessions
+  from older releases are upgraded to HTTPS the same way; custom endpoints, other ports/paths and
   loopback values are not changed.
 
-## 4. Inviting friends
+## 4. Domain and TLS
 
-1. Friends install **Siow Client Edition** (`Siow-Client-Setup-x64.exe`). It connects automatically
-   over HTTPS/WSS to its configured Siow server endpoint — there is no address or port to type.
-2. Give each friend a fresh **invitation code** from the Host Dashboard (**Invitation codes → New
-   invite code**). Ask them to open **Register with invite**, enter the code, choose a display name,
-   username and password, and click **Create account & connect**.
-3. The Client Edition validates the server certificate against the Windows trust store, connects on its
-   own and shows the server name and member count (e.g. *Connected to Siow · 1/5*). If the certificate is
-   invalid/expired/untrusted or does not match the server name, or the server is unreachable, the friend
-   sees the minimal *Can't connect right now* card with **Retry** while the app keeps retrying
-   automatically — no certificate bypass is offered. If the server is full (5/5) the register tab shows a
-   notice and new registrations are rejected by the server.
+A network-reachable Siow Host needs a certificate that:
 
-Friends using the **Client Edition** connect automatically to whatever server endpoint their Client
-build is configured for. The official Client build targets the official Siow server endpoint defined
-in the client constants (overridable at build time with `VITE_SIOW_SERVER_URL`). For a custom server,
-the endpoint can be overridden internally via the `SIOW_CLIENT_ENDPOINT` environment variable or
-`%APPDATA%\com.siow.client\endpoint.txt` on the friend's computer — it must be `https://` for any remote
-host (plain `http://` is accepted only for loopback tests) — see [`CLIENT_GUIDE.md`](CLIENT_GUIDE.md)
-(Advanced / deployment notes). The Server Edition also keeps a manual **Join a friend → Connect to a
-server** flow; remote addresses entered there require `https://` as well.
+- is issued for the exact domain name or IP address that clients use (a DNS or IP subjectAltName),
+- is currently valid (not expired, not yet valid), and
+- is **trusted by the computers that connect** — for example a free certificate from Let's Encrypt
+  (or another ACME CA), or a private CA whose root is installed in the trust store of every client.
 
-## 5. Hosting and participating at the same time
+The certificate file must be a PEM certificate or full chain; the private key file must be an
+unencrypted PEM key (PKCS#1, PKCS#8 or SEC1, exactly one key) matching the certificate. Siow Host
+never generates or bundles certificates or private keys, never reuses another installation's
+certificate, and never runs an ACME client itself. Obtain certificates with the ACME client or
+reverse proxy of your choice and point Siow Host at the PEM files:
 
-- The host session behaves like any other client: text channels (`#general`, …), voice channel (`Lounge`),
-  file uploads, screen sharing. Hosting is indicated by the *Hosting* badge in the sidebar.
-- **Voice & Video quality** (**Settings → Voice & Network → Voice & Video**) works identically while
-  hosting: voice profiles (**Low bandwidth** 24 kbps mono + DTX, **Balanced** 48 kbps mono, **High
-  quality** 96 kbps stereo; all with Opus FEC) and screen-share quality (**480p / 720p / 1080p /
-  Source**, **15 / 30 / 60 FPS**, **Low / Balanced / High / Custom** 300–12000 kbps; default 720p,
-  30 FPS, Balanced). Preferences are per-user and stored locally in
-  `%APPDATA%\com.siow.server\settings.json` under `mediaQuality` — they are **not** part of the server
-  configuration and are never applied to other members. While sharing, click the quality pill in the
-  share panel to adjust live and see the actual applied capture quality; voice changes apply live when
-  the call can renegotiate, otherwise from your next voice connection. See
-  [`CLIENT_GUIDE.md`](CLIENT_GUIDE.md) for the full behaviour and notices.
-- **Voice / screen-share media encryption**: media is sent directly between participants with WebRTC
-  **DTLS-SRTP**; the server carries signaling only and never receives media keys. The voice room shows a
-  per-peer badge — *Media encrypted (DTLS-SRTP)* with the negotiated DTLS version/cipher and SRTP cipher
-  when the transport reports `dtlsState = connected` and an active SRTP cipher — or a verifying /
-  unverified / unavailable state.
-- **Sign out / disconnect** from the sidebar or **Settings → Sign out**:
-  - As the host this stops the server and returns to the welcome screen; data, accounts and the host
-    configuration stay. Start hosting again from the welcome card (**Start your server**) with your owner
-    password.
-- **Auto-start**: if enabled, opening Siow starts the server automatically and resumes your host session.
-- If the server is stopped or crashes, clients show an offline/reconnecting banner and automatically
-  reconnect when the server is back (Siow retries with increasing delays; *Reconnect now* tries
-  immediately). The sidebar connection pill shows **Reconnecting...** and `-- ms` during the outage and
-  returns to a live `NN ms` value once the connection is restored.
+- **Direct listener with your own port (default 8787):** e.g. a domain `chat.example.com` with an A
+  record to your public IP, a certificate for `chat.example.com`, a router port forward for TCP 8787,
+  and the certificate/key paths entered in Host Setup or **Host Dashboard → Server configuration**.
+- **Reverse proxy on port 443 (Caddy / nginx):** the proxy terminates TLS for
+  `https://chat.example.com` and forwards to Siow on `127.0.0.1:8787` (preferably with TLS on the
+  loopback listener too). Siow Host only accepts ports 1024–65535, so port 443 requires a proxy.
+- **Overlay networks (Tailscale / ZeroTier):** HTTPS is still required. Use a certificate for the
+  overlay name (for example a Tailscale-issued certificate for the machine's MagicDNS name) or a
+  private CA installed on every client; plain `http://` overlay addresses are rejected.
 
-## 6. Data & backup
+Renewal is automatic without restarting the server: write the renewed PEM files to the **same paths**
+your ACME client already uses; Siow checks them every 30 seconds and hot-reloads a valid pair. An
+invalid renewal is rejected and the previous certificate remains active. Restrict the private key
+file's permissions to the account running Siow Host (`icacls` on Windows; the Host Dashboard warns
+about broad ACLs).
+
+Full DNS, ACME, reverse-proxy and firewall details are in [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md).
+
+## 5. Network and firewall
+
+- **One inbound TCP port** (default **8787**, configurable 1024–65535) carries the HTTPS API, file
+  uploads/downloads, WSS real-time messaging and call signaling. Voice and screen-sharing media use
+  direct WebRTC peer-to-peer connections (DTLS-SRTP) and need no extra inbound router ports.
+- **Windows Firewall:** open **Host Dashboard → Network diagnostics → Run diagnostics** and use
+  **Create firewall rule** if the rule `Siow Host (TCP <port>)` is missing. The rule opens inbound TCP
+  `<port>` only and covers the *Private* and *Domain* profiles by default; tick *Also allow on Public
+  networks* only if you really need it. Manual alternative (elevated PowerShell):
+
+  ```powershell
+  New-NetFirewallRule -DisplayName "Siow Host (TCP 8787)" -Direction Inbound -Action Allow `
+    -Protocol TCP -LocalPort 8787 -Profile Private,Domain
+  ```
+
+- **Router port forwarding (friends outside your LAN):** give the host computer a fixed LAN IP (DHCP
+  reservation), then forward external **TCP `<port>`** (default 8787) to that LAN IP on internal **TCP
+  `<port>`** — TCP only. If you use a reverse proxy on 443, forward TCP 443 (and 80 if needed for ACME
+  or redirects) to the proxy instead and keep the Siow listener loopback-only/closed on the router.
+- **LAN friends:** they can use `https://<host-lan-ip>:<port>` if the certificate covers that name/IP
+  and is trusted on their computer.
+- **CGNAT / restrictive ISPs:** compare the Host Dashboard's **Check public IP** result with your
+  router's WAN address. If they differ, port forwarding cannot work; use a private overlay network
+  (Tailscale / ZeroTier) **with HTTPS**, or a reachable reverse proxy/TURN host. See
+  [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §3.
+- **Remote verification:** the Host Dashboard proves local and LAN listening only. Ask a friend on
+  another network to connect (for example open `https://<your-domain>:<port>/api/health` and confirm
+  `"secure":true`).
+- **Optional TURN relay (coturn):** voice and screen sharing try direct P2P first. TURN is optional
+  and only useful when restrictive networks block direct media; it is not bundled or required by
+  Siow. See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md) §5.
+
+## 6. Data, backups and recovery
+
+All persistent Siow Host state lives in the per-user app data folder `%APPDATA%\com.siow.host`
+(shown in **Host Dashboard → Data folder** with an **Open data folder** button):
 
 | Path | Contents |
 | --- | --- |
-| `%APPDATA%\com.siow.server\settings.json` | App preferences (language, audio devices, **Voice & Video quality**), saved host configuration (server name, port, bind address, max upload, TLS certificate/key file paths, owner username), optional saved host session |
-| `%APPDATA%\com.siow.server\server\siow.db` | SQLite database: users (Argon2 password hashes), channels, messages, invitations, sessions |
-| `%APPDATA%\com.siow.server\server\files\` | Uploaded attachments |
+| `%APPDATA%\com.siow.host\settings.json` | App preferences (language, audio devices, **Voice & Video quality**), saved host configuration (server name, public address, port, bind address, max upload, max members, TLS certificate/key file paths, owner username, music/GIF settings), optional saved host session |
+| `%APPDATA%\com.siow.host\desktop.json` | Desktop integration preferences (for example close-to-tray/auto-start options) |
+| `%APPDATA%\com.siow.host\server\siow.db` | SQLite database: users (Argon2 password hashes), channels, messages, invitations, sessions, member limit and server settings |
+| `%APPDATA%\com.siow.host\server\files\` | Uploaded attachments |
+
+The program files live separately under `%LOCALAPPDATA%\Siow Host`. Certificate and private key
+files stay at the paths you chose; Siow reads them in place and never copies the private key into its
+data folder, logs or backups. Back those files up with your ACME client or secret store separately.
 
 The music bot keeps its sessions, queues, search contexts and decoded audio **in memory only**: no
 audio or media is written to disk or logs. The text replies to music commands are ordinary chat
@@ -223,28 +274,143 @@ settings (`maxMusicSessions`, `musicAllowHttpHosts`, `jamendoClientId`) are stor
 with the rest of the host configuration; the Jamendo client ID is kept host-side and is never sent to
 clients.
 
-Certificate and key files stay at the paths you chose; Siow reads them in place and never copies the
-private key into its data folder, logs or backups. Back up those files with your ACME client or secret
-store separately.
+### Back up
 
-To back up: stop the server (or the whole app) and copy `%APPDATA%\com.siow.server` to a safe place.
-To restore or move the server to another computer: install Siow Server Edition there, close it, copy the
-folder to the same `%APPDATA%\com.siow.server` location, make sure the certificate/key files exist at the
-configured paths, then start Siow. Upgrades and uninstalls keep this folder unless you explicitly ask to
-delete app data (see [`INSTALL_GUIDE.md`](INSTALL_GUIDE.md)).
+1. Stop the server in the Host Dashboard (or close Siow Host entirely) so the database is not being
+   written while you copy it.
+2. Copy the whole `%APPDATA%\com.siow.host` folder to a safe place (an encrypted drive or your own
+   backup location). That folder contains the database, uploaded files and settings; keeping copies of
+   older backups lets you roll back after a mistake.
+3. Back up the TLS certificate and private key files separately (for example wherever your ACME
+   client stores them), and keep your owner username/password in a password manager.
 
-## 7. Security notes
+### Restore or move to another computer
 
-- Passwords are hashed with Argon2; login and registration are rate-limited. Invitations are single-use.
+1. Install the same or a newer Siow Host version on the other computer and close it without running
+   first-run setup.
+2. Copy your backup folder to `%APPDATA%\com.siow.host` for that Windows user.
+3. Copy the certificate and key files to the same paths configured in `settings.json` (or edit the
+   paths in **Host Dashboard → Server configuration** after signing in), then start Siow Host and the
+   server. Accounts, messages, uploads, invitations and settings are preserved.
+
+### Recover from a failed session or a bad change
+
+- If the saved host session token is no longer valid (for example after restoring an older backup),
+  Siow Host keeps the server configuration and asks you to sign in with the owner account again.
+- If a certificate renewal is broken, Siow Host keeps serving the previous valid certificate and shows
+  the reload error in **Host Dashboard → HTTPS / WSS transport**; fix the PEM files or restore the
+  previous certificate/key pair and click **Reload certificates**.
+- If you change port, bind address or certificates, stop the server before starting it again; if a new
+  configuration fails to start, check the error in the Host Dashboard or restore the previous
+  `settings.json` from a backup.
+- If the database or uploaded files are lost or corrupted, stop Siow Host and restore
+  `%APPDATA%\com.siow.host` from your latest backup.
+- Siow does not provide a remote password reset. If the owner password is lost, restore a backup that
+  has a known password, or create a fresh server; keep the owner credentials in a safe place.
+
+### Updates without data loss
+
+- Download the newer `Siow-Host-Setup-x64-<version>.exe`, verify its SHA-256, stop the server, and
+  run the installer over the existing installation. The program files and shortcuts are updated in
+  place; `%APPDATA%\com.siow.host` (database, uploads, settings) is left untouched.
+- Old databases are migrated additively and safely on first start; existing accounts, password
+  hashes, messages, uploads, invitations and sessions are kept.
+- Siow Host and Siow Client are separate products with separate install folders and data folders
+  (`com.siow.host` vs `com.siow.client`); each upgrades independently. Installing or uninstalling one
+  never touches the other.
+- Back up `%APPDATA%\com.siow.host` before a major upgrade or configuration change.
+
+### Uninstall and data retention
+
+Uninstall from **Settings → Apps → Installed apps** (or **Add or remove programs**), or run
+`uninstall.exe` in `%LOCALAPPDATA%\Siow Host`.
+
+- Uninstalling removes the program files, shortcuts and uninstall entry. It **does not delete your
+  data by default**: `%APPDATA%\com.siow.host` (database, uploads, settings) remains untouched so you
+  can reinstall and keep your server. Certificate and key files at the paths you chose are never
+  touched.
+- Deleting app data is strictly opt-in:
+  - Silent uninstall removes data only with the explicit `/DELETEAPPDATA` switch:
+    `uninstall.exe /S /DELETEAPPDATA`
+  - In the interactive uninstaller, tick the data-deletion checkbox only if you really want to erase
+    all messages, uploads, accounts and settings.
+- The new Siow Host uses `%APPDATA%\com.siow.host` only. It never reads, migrates or deletes any
+  legacy or other product's data folder.
+
+## 7. Connecting clients
+
+1. **Siow Host itself** includes the full client experience: after setup, the host is signed in as
+   the owner and can use every channel, voice, screen share and file feature. The **Hosting** badge
+   appears in the sidebar. The host can also use **Join a friend → Connect to a server** to reach a
+   different server; addresses entered there are treated as `https://` unless they are loopback
+   development addresses.
+2. **Siow Client (Windows):** each Client build connects automatically over HTTPS/WSS to the server
+   endpoint configured in that build — users do not type an address or port. To make a Client build
+   connect to **your** Host, build Siow Client with
+   `VITE_SIOW_SERVER_URL=https://<your-domain>:<port>` (see [`.env.client.example`](../.env.client.example)
+   and [`CLIENT_GUIDE.md`](CLIENT_GUIDE.md)), or use the internal per-computer override
+   (`SIOW_CLIENT_ENDPOINT` environment variable or `%APPDATA%\com.siow.client\endpoint.txt`,
+   `https://` required for remote hosts). The certificate must match that address and be trusted by
+   the client computer; there is no certificate bypass.
+3. **Siow for Android:** enter your server's HTTPS address on the connect screen (or use the built-in
+   endpoint if the APK was built for it) and sign in or register with an invitation code.
+4. **Invite friends:** open **Host Dashboard → Invitation codes → New invite code**, copy the
+   single-use 8-character code, and send it privately to one friend. They open **Register with invite**,
+   enter the code, choose a display name, username and password, and click **Create account & connect**.
+   Each code creates exactly one account; a failed registration does not consume the code. The server
+   rejects new registrations when the member limit is reached.
+
+Clients validate the server certificate against their operating system trust store and reject invalid,
+expired, untrusted or hostname-mismatched certificates; a failure appears as *Can't connect right now*
+with automatic retries and no bypass. If the server is stopped or unreachable, clients reconnect
+automatically when it is back.
+
+## 8. Hosting and participating at the same time
+
+- The host session behaves like any other client: text channels (`#general`, …), voice channel
+  (`Lounge`), file uploads, screen sharing. Hosting is indicated by the *Hosting* badge in the
+  sidebar.
+- **Voice & Video quality** (**Settings → Voice & Network → Voice & Video**) works identically while
+  hosting: voice profiles (**Low bandwidth** 24 kbps mono + DTX, **Balanced** 48 kbps mono, **High
+  quality** 96 kbps stereo; all with Opus FEC) and screen-share quality (**480p / 720p / 1080p /
+  Source**, **15 / 30 / 60 FPS**, **Low / Balanced / High / Custom** 300–12000 kbps; default 720p,
+  30 FPS, Balanced). Preferences are per-user and stored locally in
+  `%APPDATA%\com.siow.host\settings.json` under `mediaQuality` — they are **not** part of the server
+  configuration and are never applied to other members. While sharing, click the quality pill in the
+  share panel to adjust live and see the actual applied capture quality; voice changes apply live when
+  the call can renegotiate, otherwise from your next voice connection. See
+  [`CLIENT_GUIDE.md`](CLIENT_GUIDE.md) for the full behaviour and notices.
+- **Voice / screen-share media encryption**: media is sent directly between participants with WebRTC
+  **DTLS-SRTP**; the server carries signaling only and never receives media keys. The voice room shows
+  a per-peer badge — *Media encrypted (DTLS-SRTP)* with the negotiated DTLS version/cipher and SRTP
+  cipher when the transport reports `dtlsState = connected` and an active SRTP cipher — or a verifying
+  / unverified / unavailable state.
+- **Sign out / disconnect** from the sidebar or **Settings → Sign out**:
+  - As the host this stops the server and returns to the welcome screen; data, accounts and the host
+    configuration stay. Start hosting again from the welcome card (**Start your server**) with your
+    owner password.
+- **Auto-start**: if enabled, opening Siow Host starts the server automatically and resumes your
+  host session.
+- If the server is stopped or crashes, clients show an offline/reconnecting banner and automatically
+  reconnect when the server is back (Siow retries with increasing delays; *Reconnect now* tries
+  immediately). The sidebar connection pill shows **Reconnecting...** and `-- ms` during the outage
+  and returns to a live `NN ms` value once the connection is restored.
+
+## 9. Security notes
+
+- Passwords are hashed with Argon2; login and registration are rate-limited. Invitations are
+  single-use. Each installation generates fresh random session tokens (stored only as hashes) and its
+  own database — no accounts, sessions, secrets, certificates or data are shared with any other
+  installation.
 - Remote traffic is TLS-only: HTTPS for REST/auth/files/heartbeat, WSS for messaging and WebRTC
   signaling. Security headers include HSTS (when TLS is enabled), `X-Content-Type-Options: nosniff`,
-  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy`, a default
-  `Content-Security-Policy` and `Cache-Control: no-store`.
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy`, a
+  default `Content-Security-Policy` and `Cache-Control: no-store`.
 - Clients trust the operating system certificate store and reject invalid, expired, untrusted or
   hostname-mismatched certificates; there is no “ignore certificate” option. Only the host app's own
   WebView2 window has the narrowly scoped exact-certificate pin for its own loopback listener.
-- Messages and files are stored on the host computer and are readable by the host; TLS protects them in
-  transit, not from the server operator. Voice and screen media are DTLS-SRTP-encrypted between
+- Messages and files are stored on the host computer and are readable by the host; TLS protects them
+  in transit, not from the server operator. Voice and screen media are DTLS-SRTP-encrypted between
   participants.
 - Plain HTTP/WS exists only for loopback (`127.0.0.1` / `localhost` / `::1`) development and tests.
 - The music bot makes outbound HTTPS requests from the host computer to its catalog providers
@@ -252,10 +418,12 @@ delete app data (see [`INSTALL_GUIDE.md`](INSTALL_GUIDE.md)).
   audio/radio URLs users request (plain HTTP only for hostnames you explicitly allowlist). Private,
   loopback, link-local and reserved addresses are always blocked after DNS resolution and on every
   redirect hop. Music commands, discovery searches and audio fetches are rate-limited server-side.
+- Optional GIF provider API keys and Jamendo client IDs are kept host-side in `settings.json` and are
+  never sent to clients.
 - Only expose the single Siow TCP port (8787 by default). Do not forward other ports unless you
   intentionally operate an optional TURN (coturn) relay. See [`NETWORK_GUIDE.md`](NETWORK_GUIDE.md).
 
-## 8. Music bot (`Siow Music`)
+## 10. Music bot (`Siow Music`)
 
 Siow includes a command-driven, server-hosted music bot. Users type **slash commands in chat**
 (`/help`, `/search`, `/play`, `/radio`, `/queue`, `/pause`, …) and the bot answers with chat messages
@@ -432,7 +600,8 @@ In **Host Dashboard → Server configuration** (changes take effect the next tim
   clearing the field disables Jamendo. Flag: `--jamendo-client-id <id>`.
 
 `siow-server.exe` validates these flags and exits with status 2 on invalid values. Music sessions,
-queues, search contexts and audio are in memory only; see §6 for data stored on disk.
+queues, search contexts and audio are in memory only; see [Data, backups and recovery](#6-data-backups-and-recovery)
+for data stored on disk.
 
 ### Troubleshooting
 
@@ -453,3 +622,28 @@ queues, search contexts and audio are in memory only; see §6 for data stored on
 | "The audio source was not found" / "did not return a supported audio stream" | The link is a web page or returned 404/HTML — use the direct audio file or stream URL. |
 | "This audio format or codec is not supported" / "invalid or malformed" | Use MP3, AAC (ADTS/MP4), Ogg Vorbis/Opus, FLAC or WAV. HLS/`.m3u8`, DRM, YouTube/Spotify/SoundCloud and web pages are not supported. |
 | Persian replies show left-to-right or English replies right-to-left | The bot replies in the language of the requesting client; switch the client language in Settings → General (Persian RTL / English LTR). Bot messages use `dir="auto"`. |
+
+## 11. Advanced: headless server binary
+
+The Host installer includes `siow-server.exe` next to `siow.exe` in `%LOCALAPPDATA%\Siow Host`. It is
+the same embedded server runtime without the desktop UI, intended for advanced/scripted use and
+automated tests; normal hosting should use the Siow Host app and its Host Dashboard.
+
+```text
+siow-server.exe --data-dir <dir> --bind <addr> --port <port> --name <name>
+                [--public-endpoint <https-url>] [--max-upload-mb <MB>]
+                --tls-cert <pem> --tls-key <pem>
+                [--owner-user <user> --owner-pass <password> --owner-display <name>]
+                [--music-max-sessions <1-8>] [--music-allow-http-host <host>]...
+                [--jamendo-client-id <id>]
+```
+
+- The default data directory is `%APPDATA%\com.siow.host\server` (the same per-user server data
+  folder as the Siow Host app, created fresh when it does not exist); use `--data-dir` to point it at
+  an isolated data directory instead.
+- The same TLS rule applies: non-loopback binds require a valid `--tls-cert` and `--tls-key` pair and
+  plaintext is accepted only on loopback.
+- `--public-endpoint` accepts the same values as the Host Setup field (HTTPS required except
+  loopback).
+- The process prints one `SIOW_READY {...}` line with the server info after it starts listening and
+  stops cleanly on Ctrl+C. Do not run a second server against the same data directory or port.

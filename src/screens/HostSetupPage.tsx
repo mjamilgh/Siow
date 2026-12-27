@@ -10,9 +10,9 @@ import {
   Server,
 } from "lucide-react";
 import { errText, useStore } from "../lib/store";
-import { isLoopbackHostname } from "../lib/api";
+import { isLoopbackHostname, normalizeServerUrl } from "../lib/api";
 import { tauri } from "../lib/tauri";
-import { DEFAULT_BIND_ADDR, DEFAULT_PORT } from "../lib/constants";
+import { DEFAULT_BIND_ADDR, DEFAULT_MAX_USERS, DEFAULT_PORT, MIN_MAX_USERS } from "../lib/constants";
 import { useT } from "../i18n";
 import { Logo } from "../components/Logo";
 import { LanguageToggle } from "../components/LanguageToggle";
@@ -30,6 +30,8 @@ export function HostSetupPage() {
   const updateSettings = useStore((s) => s.updateSettings);
 
   const [serverName, setServerName] = useState("Siow");
+  const [publicEndpoint, setPublicEndpoint] = useState("");
+  const [maxUsers, setMaxUsers] = useState(String(DEFAULT_MAX_USERS));
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -65,6 +67,23 @@ export function HostSetupPage() {
 
   const validate = (): string | null => {
     if (serverName.trim().length === 0 || serverName.trim().length > 48) return t("hostSetup.errServerName");
+    if (publicEndpoint.trim()) {
+      try {
+        normalizeServerUrl(publicEndpoint);
+      } catch {
+        return t("hostSetup.errEndpoint");
+      }
+    }
+    const maxUsersRaw = maxUsers.trim();
+    const maxUsersNum = Number(maxUsersRaw);
+    if (
+      !maxUsersRaw ||
+      !/^\d+$/.test(maxUsersRaw) ||
+      !Number.isSafeInteger(maxUsersNum) ||
+      maxUsersNum < MIN_MAX_USERS
+    ) {
+      return t("hostDash.errMemberLimit");
+    }
     if (displayName.trim().length === 0 || displayName.trim().length > 32) return t("connect.errDisplay");
     if (!USERNAME_RE.test(username.trim())) return t("connect.errUsername");
     if (password.length < 8) return t("connect.errPasswordShort");
@@ -95,14 +114,17 @@ export function HostSetupPage() {
     }
     setError(null);
     updateSettings({ autoStart: autoStartLocal });
+    const normalizedEndpoint = publicEndpoint.trim() ? normalizeServerUrl(publicEndpoint) : "";
     try {
       await hostCreate({
         serverName: serverName.trim(),
         bindAddr,
         port: Number(port),
         maxUploadMb: Math.round(Number(maxUploadMb)),
+        maxUsers: Number(maxUsers.trim()),
         tlsCert: tlsCert.trim(),
         tlsKey: tlsKey.trim(),
+        publicEndpoint: normalizedEndpoint || undefined,
         ownerUsername: username.trim(),
         ownerDisplayName: displayName.trim(),
         ownerPassword: password,
@@ -139,6 +161,31 @@ export function HostSetupPage() {
               <label className="field">
                 <span>{t("hostSetup.serverName")}</span>
                 <input className="input" value={serverName} onChange={(e) => setServerName(e.target.value)} maxLength={48} />
+              </label>
+              <label className="field">
+                <span>{t("hostSetup.publicEndpoint")}</span>
+                <input
+                  className="input ltr"
+                  dir="ltr"
+                  value={publicEndpoint}
+                  onChange={(e) => setPublicEndpoint(e.target.value)}
+                  placeholder="chat.example.com:8787"
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+                <small className="field-hint">{t("hostSetup.publicEndpointHint")}</small>
+              </label>
+              <label className="field">
+                <span>{t("hostSetup.maxUsers")}</span>
+                <input
+                  className="input ltr"
+                  type="number"
+                  min={MIN_MAX_USERS}
+                  step={1}
+                  value={maxUsers}
+                  onChange={(e) => setMaxUsers(e.target.value)}
+                />
+                <small className="field-hint">{t("hostDash.memberLimitHint")}</small>
               </label>
               <label className="field">
                 <span>{t("hostSetup.maxUpload")}</span>

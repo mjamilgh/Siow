@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Siow installed-app E2E test: drives the two real NSIS installers
-// (dist-installer-tls/Siow-Server-Setup-x64-TLS.exe and
-// Siow-Client-Setup-x64-TLS.exe, or SIOW_SERVER_INSTALLER /
+// (dist-installer-tls/Siow-Host-Setup-x64-TLS.exe and
+// Siow-Client-Setup-x64-TLS.exe, or SIOW_HOST_INSTALLER /
 // SIOW_CLIENT_INSTALLER overrides) on this Windows machine and exercises the
 // installed applications through WebView2's CDP endpoint.
 //
@@ -15,12 +15,12 @@
 // while keeping user data, and final cleanup of test-generated data.
 //
 // Usage: node e2e/installer.e2e.mjs
-//   SIOW_SERVER_INSTALLER / SIOW_CLIENT_INSTALLER  override installer paths
+//   SIOW_HOST_INSTALLER / SIOW_CLIENT_INSTALLER  override installer paths
 //   SIOW_INSTALLER_ARTIFACTS                       override artifacts directory
 // Artifacts: e2e/artifacts/installer-tls/ (screenshots, last-run.log, report JSON)
 //
 // WARNING: the test reset/cleanup steps wipe the Siow app-data folders for the
-// current Windows account (%APPDATA%\com.siow.server|client and the WebView2
+// current Windows account (%APPDATA%\com.siow.host|client and the WebView2
 // caches). Run it only on a clean/disposable profile, or with production data
 // moved out of the way (the safety guard below refuses to wipe a folder that
 // contains the production ACME/TLS layout).
@@ -44,20 +44,20 @@ const REPORT = path.join(ART, "installer-e2e-report.json");
 fs.rmSync(ART, { recursive: true, force: true });
 fs.mkdirSync(ART, { recursive: true });
 
-const SERVER_INSTALLER = process.env.SIOW_SERVER_INSTALLER
-  ? path.resolve(process.env.SIOW_SERVER_INSTALLER)
-  : path.join(ROOT, "dist-installer-tls", "Siow-Server-Setup-x64-TLS.exe");
+const SERVER_INSTALLER = process.env.SIOW_HOST_INSTALLER
+  ? path.resolve(process.env.SIOW_HOST_INSTALLER)
+  : path.join(ROOT, "dist-installer-tls", "Siow-Host-Setup-x64-TLS.exe");
 const CLIENT_INSTALLER = process.env.SIOW_CLIENT_INSTALLER
   ? path.resolve(process.env.SIOW_CLIENT_INSTALLER)
   : path.join(ROOT, "dist-installer-tls", "Siow-Client-Setup-x64-TLS.exe");
 
 const LOCAL = process.env.LOCALAPPDATA;
 const ROAM = process.env.APPDATA;
-const SERVER_DIR = path.join(LOCAL, "Siow Server");
+const SERVER_DIR = path.join(LOCAL, "Siow Host");
 const CLIENT_DIR = path.join(LOCAL, "Siow Client");
-const SERVER_DATA = path.join(ROAM, "com.siow.server");
+const SERVER_DATA = path.join(ROAM, "com.siow.host");
 const CLIENT_DATA = path.join(ROAM, "com.siow.client");
-const SERVER_WEBVIEW = path.join(LOCAL, "com.siow.server");
+const SERVER_WEBVIEW = path.join(LOCAL, "com.siow.host");
 const CLIENT_WEBVIEW = path.join(LOCAL, "com.siow.client");
 
 const PORT = 8787;
@@ -319,7 +319,7 @@ async function downloadAttachment(att, token) {
 }
 
 function killStraySiow() {
-  const script = `Get-Process -Name siow -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path.StartsWith('${LOCAL}\\Siow Server') -or $_.Path.StartsWith('${LOCAL}\\Siow Client')) } | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }`;
+  const script = `Get-Process -Name siow -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path.StartsWith('${LOCAL}\\Siow Host') -or $_.Path.StartsWith('${LOCAL}\\Siow Client')) } | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }`;
   ps(script);
 }
 
@@ -619,14 +619,14 @@ function verifyServerLayout() {
   assert(exists(path.join(dir, "siow.exe")), "server: siow.exe installed");
   assert(exists(path.join(dir, "siow-server.exe")), "server: siow-server.exe installed alongside siow.exe");
   assert(exists(path.join(dir, "uninstall.exe")), "server: uninstall.exe installed");
-  const sc = shortcutPaths("Siow Server");
+  const sc = shortcutPaths("Siow Host");
   assert(exists(sc.desktop), `server: desktop shortcut ${sc.desktop}`);
   assert(exists(sc.startMenu), `server: start menu shortcut ${sc.startMenu}`);
-  const info = uninstallInfo("Siow Server");
+  const info = uninstallInfo("Siow Host");
   assert(info, "server: uninstall registry key exists");
-  assertEqual(info.DisplayName, "Siow Server", "server: DisplayName");
+  assertEqual(info.DisplayName, "Siow Host", "server: DisplayName");
   assertEqual(info.DisplayVersion, "1.0.0", "server: DisplayVersion");
-  assert((info.InstallLocation ?? "").toLowerCase().includes("siow server"), `server: InstallLocation ${info.InstallLocation}`);
+  assert((info.InstallLocation ?? "").toLowerCase().includes("siow host"), `server: InstallLocation ${info.InstallLocation}`);
   assert((info.UninstallString ?? "").toLowerCase().includes("uninstall.exe"), `server: UninstallString ${info.UninstallString}`);
   assertEqual(info.MainBinaryName, "siow.exe", "server: MainBinaryName");
   return { files: snapshotDir(dir), shortcutDesktop: sc.desktop, shortcutStartMenu: sc.startMenu, registry: info };
@@ -726,8 +726,26 @@ async function main() {
   // ------------------------------------------------------------ reset to clean
   await step("reset: machine is clean (no Siow installs, shortcuts, registry keys, app data or listeners on 8787)", async () => {
     // Safety guard: this suite deletes the current account's Siow app-data
-    // folders. Never wipe a folder that holds a real ACME/TLS deployment —
-    // move production data aside first and run against isolated data.
+    // folders and uninstalls Siow Host/Siow Client. Refuse to touch any machine
+    // that already has a Siow install or data directory, including the legacy
+    // "Siow Server" / com.siow.server owner state, which this suite never reads
+    // or modifies. Run only in a clean disposable Windows VM/profile.
+    const existingPaths = [
+      SERVER_DIR,
+      CLIENT_DIR,
+      SERVER_DATA,
+      CLIENT_DATA,
+      SERVER_WEBVIEW,
+      CLIENT_WEBVIEW,
+      path.join(LOCAL, "Siow Server"),
+      path.join(ROAM, "com.siow.server"),
+    ].filter((p) => exists(p));
+    const existingKeys = ["Siow Host", "Siow Client", "Siow Server"].filter((label) => uninstallInfo(label) !== null);
+    if (existingPaths.length || existingKeys.length) {
+      throw new Error(
+        `refusing to reset existing Siow installs/data (dirs: ${existingPaths.join(", ") || "none"}; registry: ${existingKeys.join(", ") || "none"}). Run the destructive installer E2E only in a clean disposable Windows VM/profile.`
+      );
+    }
     const existingSettings = readJson(path.join(SERVER_DATA, "settings.json"));
     const hasTlsConfig = Boolean(existingSettings?.host?.tlsCert || existingSettings?.host?.tlsKey);
     if (exists(path.join(SERVER_DATA, "acme")) || hasTlsConfig) {
@@ -737,7 +755,7 @@ async function main() {
     }
     killStraySiow();
     await sleep(600);
-    for (const label of ["Siow Server", "Siow Client"]) {
+    for (const label of ["Siow Host", "Siow Client"]) {
       const dir = path.join(LOCAL, label);
       if (exists(path.join(dir, "uninstall.exe"))) {
         log(`reset: removing pre-existing ${label} installation`);
@@ -761,16 +779,16 @@ async function main() {
     rmrf(SERVER_WEBVIEW);
     rmrf(CLIENT_WEBVIEW);
     await waitFor(async () => !(await tcpOpen(PORT)), `TCP port ${PORT} free`, 12000, 300);
-    assert(!exists(SERVER_DIR), "Siow Server install dir absent");
+    assert(!exists(SERVER_DIR), "Siow Host install dir absent");
     assert(!exists(CLIENT_DIR), "Siow Client install dir absent");
-    assert(!exists(path.join(DESKTOP, "Siow Server.lnk")) && !exists(path.join(DESKTOP, "Siow Client.lnk")), "Siow shortcuts absent from desktop");
-    assert(!exists(path.join(PROGRAMS, "Siow Server")) && !exists(path.join(PROGRAMS, "Siow Client")), "Siow start menu folders absent");
-    assert(uninstallInfo("Siow Server") === null && uninstallInfo("Siow Client") === null, "Siow uninstall keys absent");
+    assert(!exists(path.join(DESKTOP, "Siow Host.lnk")) && !exists(path.join(DESKTOP, "Siow Client.lnk")), "Siow shortcuts absent from desktop");
+    assert(!exists(path.join(PROGRAMS, "Siow Host")) && !exists(path.join(PROGRAMS, "Siow Client")), "Siow start menu folders absent");
+    assert(uninstallInfo("Siow Host") === null && uninstallInfo("Siow Client") === null, "Siow uninstall keys absent");
     assert(!exists(SERVER_DATA) && !exists(CLIENT_DATA), "Siow app data absent");
     return "clean";
   });
 
-  // ============================================================ SERVER EDITION
+  // ============================================================ SIOW HOST
   await step("server: silent install places siow.exe + siow-server.exe, desktop/start-menu shortcuts and an Add/Remove Programs entry", async () => {
     const r = runInstaller(SERVER_INSTALLER);
     stats.serverInstallMs = r.ms;
@@ -830,6 +848,8 @@ async function main() {
     assertEqual(await field(sp, "Port").inputValue(), "8787", "default port");
     assertEqual(await field(sp, "Listen on").inputValue(), "0.0.0.0", "default bind address");
     assertEqual(await field(sp, "Maximum attachment size (MB)").inputValue(), "100", "default max upload MB");
+    assertEqual(await field(sp, "Public address friends will use (optional)").inputValue(), "", "default public endpoint empty");
+    assertEqual(await field(sp, "Maximum active members").inputValue(), "5", "default max active members");
     assertEqual(await field(sp, "Certificate file (.pem / .crt)").inputValue(), "", "TLS cert default empty");
     assertEqual(await field(sp, "Private key file (.pem / .key)").inputValue(), "", "TLS key default empty");
     const formText = (await sp.locator(".setup-form").innerText()).replace(/\s+/g, " ");
@@ -902,6 +922,8 @@ async function main() {
     assertEqual(settings.host.port, 8787, "host.port");
     assertEqual(settings.host.bindAddr, "127.0.0.1", "host.bindAddr");
     assertEqual(settings.host.maxUploadMb, 100, "host.maxUploadMb");
+    assertEqual(settings.host.maxUsers, 5, "host.maxUsers");
+    assertEqual(settings.host.publicEndpoint ?? "", "", "host.publicEndpoint empty");
     assertEqual(settings.host.tlsCert, "", "host.tlsCert");
     assertEqual(settings.host.tlsKey, "", "host.tlsKey");
     assertEqual(settings.host.ownerUsername, OWNER.username, "host.ownerUsername");
@@ -964,7 +986,7 @@ async function main() {
     assertEqual(diag.bindAddr, "127.0.0.1", "host_diagnostics.bindAddr");
     assertEqual(diag.localTcpListening, true, "diagnostics localTcpListening");
     assertEqual(diag.localHttpHealthy, true, "diagnostics localHttpHealthy");
-    assertEqual(diag.firewallRuleName, "Siow Server (TCP 8787)", "diagnostics firewallRuleName");
+    assertEqual(diag.firewallRuleName, "Siow Host (TCP 8787)", "diagnostics firewallRuleName");
     assert(Array.isArray(diag.networkProfiles), "networkProfiles array");
     await shot(sp, "server-dashboard");
     await closeModal(dash);
@@ -1235,7 +1257,7 @@ async function main() {
     const layout = verifyClientLayout();
     // Server edition untouched and still hosting.
     verifyServerLayout();
-    assert(exists(shortcutPaths("Siow Server").desktop), "server desktop shortcut still present");
+    assert(exists(shortcutPaths("Siow Host").desktop), "server desktop shortcut still present");
     const health = await apiHealth();
     assertEqual(health?.name, SERVER_NAME, "server still reachable after client install");
     return { installMs: r.ms, files: layout.files.map((f) => `${f.path}${f.dir ? "/" : `(${f.size})`}`).join(", "), version: layout.registry.DisplayVersion };
@@ -1573,7 +1595,7 @@ async function main() {
 
     // Server edition still installed, running and reachable.
     verifyServerLayout();
-    assert(exists(shortcutPaths("Siow Server").desktop) && exists(shortcutPaths("Siow Server").startMenu), "server shortcuts intact");
+    assert(exists(shortcutPaths("Siow Host").desktop) && exists(shortcutPaths("Siow Host").startMenu), "server shortcuts intact");
     const health = await apiHealth();
     assertEqual(health?.name, SERVER_NAME, "server still reachable after client uninstall");
     assertEqual(health.users, 2, "server still has both registered accounts");
@@ -1583,7 +1605,7 @@ async function main() {
     return { uninstallMs: u.ms, clientDataRetained: stats.clientDataRetainedAfterUninstall.join(", ") };
   });
 
-  // ============================================================ SERVER UNINSTALL
+  // ============================================================ HOST UNINSTALL
   await step("server: graceful close; uninstall removes server program, shortcuts and registry key while keeping server data (settings, database, uploads)", async () => {
     const fin = await closeApp(serverApp);
     assertEqual(fin.forced, false, "server should close gracefully before uninstall");
@@ -1592,13 +1614,13 @@ async function main() {
     await sleep(300);
     const dataBefore = snapshotDir(SERVER_DATA);
     assert(dataBefore.some((f) => f.path === "server/siow.db"), "server DB present before uninstall");
-    const u = await uninstallEdition("Siow Server");
+    const u = await uninstallEdition("Siow Host");
     stats.serverUninstall = u;
 
     assert(!exists(SERVER_DIR), "server install dir removed");
-    assert(!exists(shortcutPaths("Siow Server").desktop), "server desktop shortcut removed");
-    assert(!exists(shortcutPaths("Siow Server").startMenuDir), "server start menu folder removed");
-    assertEqual(uninstallInfo("Siow Server"), null, "server uninstall key removed");
+    assert(!exists(shortcutPaths("Siow Host").desktop), "server desktop shortcut removed");
+    assert(!exists(shortcutPaths("Siow Host").startMenuDir), "server start menu folder removed");
+    assertEqual(uninstallInfo("Siow Host"), null, "server uninstall key removed");
 
     const dataAfter = snapshotDir(SERVER_DATA);
     assertEqual(JSON.stringify(dataAfter), JSON.stringify(dataBefore), "server app data must be fully preserved by uninstall");
@@ -1626,14 +1648,14 @@ async function main() {
       );
       removed.push(p);
     }
-    for (const label of ["Siow Server", "Siow Client"]) {
+    for (const label of ["Siow Host", "Siow Client"]) {
       rmrf(path.join(LOCAL, label));
     }
     await sleep(400);
     assert(!exists(SERVER_DIR) && !exists(CLIENT_DIR), "no Siow install directories");
-    assert(!exists(shortcutPaths("Siow Server").desktop) && !exists(shortcutPaths("Siow Client").desktop), "no Siow desktop shortcuts");
-    assert(!exists(shortcutPaths("Siow Server").startMenuDir) && !exists(shortcutPaths("Siow Client").startMenuDir), "no Siow start menu folders");
-    assert(uninstallInfo("Siow Server") === null && uninstallInfo("Siow Client") === null, "no Siow uninstall keys");
+    assert(!exists(shortcutPaths("Siow Host").desktop) && !exists(shortcutPaths("Siow Client").desktop), "no Siow desktop shortcuts");
+    assert(!exists(shortcutPaths("Siow Host").startMenuDir) && !exists(shortcutPaths("Siow Client").startMenuDir), "no Siow start menu folders");
+    assert(uninstallInfo("Siow Host") === null && uninstallInfo("Siow Client") === null, "no Siow uninstall keys");
     assert(!exists(SERVER_DATA) && !exists(CLIENT_DATA), "test app data cleaned");
     assert(!(await tcpOpen(PORT)), "port 8787 free");
     const procs = ps("Get-Process -Name siow -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id").out;

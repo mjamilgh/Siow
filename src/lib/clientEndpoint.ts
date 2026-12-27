@@ -1,5 +1,4 @@
 import { normalizeServerUrl } from "./api";
-import { OFFICIAL_CLIENT_ENDPOINT } from "./constants";
 import { tauri } from "./tauri";
 
 /**
@@ -68,14 +67,13 @@ export async function resolveClientEndpoint(): Promise<string> {
     }
   }
 
-  // 3. Build-time endpoint (VITE_SIOW_SERVER_URL in .env.client).
+  // 3. Build-time endpoint (VITE_SIOW_SERVER_URL in .env.client, or the
+  // Client Edition's build default). Host builds leave this empty and never
+  // call this resolver.
   const compiled =
-    typeof __SIOW_CLIENT_ENDPOINT__ !== "undefined" && __SIOW_CLIENT_ENDPOINT__
-      ? __SIOW_CLIENT_ENDPOINT__
-      : OFFICIAL_CLIENT_ENDPOINT;
+    typeof __SIOW_CLIENT_ENDPOINT__ !== "undefined" ? __SIOW_CLIENT_ENDPOINT__ : "";
   const normalized = tryNormalize(compiled, "build");
   if (normalized) return normalized;
 
-  // OFFICIAL_CLIENT_ENDPOINT is a known-valid constant; this is a last-resort guard.
-  return normalizeServerUrl(OFFICIAL_CLIENT_ENDPOINT);
+  throw new Error("Client Edition was built without a server endpoint");
 }

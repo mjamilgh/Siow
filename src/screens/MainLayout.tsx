@@ -34,7 +34,7 @@ export function MainLayout() {
   const active = channels.find((c) => c.id === activeChannelId) ?? null;
   const activeDm =
     view === "dm" && activeDmId ? dmConversations.find((c) => c.id === activeDmId) ?? null : null;
-  // Host Dashboard exists only in the Server Edition and only for the host's own session.
+  // Host Dashboard exists only in Siow Host and only for the host's own session.
   const isHost = session?.mode === "host";
   const status = connection.status;
   const socialView = view !== "server";

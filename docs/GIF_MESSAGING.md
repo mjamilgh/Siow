@@ -154,7 +154,7 @@ configuration (`gif_provider`, `gif_api_key`) and passed to the server process a
 appears in the WebSocket `hello`, picker state, UI text, error messages, audit
 logs or server logs. The host dashboard password field intentionally does not
 echo an already-saved key back to the browser; the Host Dashboard is a local
-trusted-host screen in the server edition.
+trusted-host screen in Siow Host.
 
 ### Testing a provider locally (no external network)
 

@@ -14,7 +14,8 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "test:server": "cargo test --manifest-path src-tauri/Cargo.toml --features host-edition --test server_integration",
-    "typecheck": "tsc -b --noEmit"
+    "typecheck": "tsc -b --noEmit",
+    "build:installer:host": "tauri build --config src-tauri/tauri.server.conf.json"
   },
   "dependencies": {
     "@fontsource-variable/vazirmatn": "^5.2.5",

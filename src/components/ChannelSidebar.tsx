@@ -39,7 +39,7 @@ export function ChannelSidebar() {
   const [textOpen, setTextOpen] = useState(true);
   const [voiceOpen, setVoiceOpen] = useState(true);
 
-  // Host controls exist only in the Server Edition and only for the host's own session.
+  // Host controls exist only in Siow Host and only for the host's own session.
   const isHost = session?.mode === "host";
   const textChannels = channels.filter((c) => c.kind === "text");
   const voiceChannels = channels.filter((c) => c.kind === "voice");

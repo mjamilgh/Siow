@@ -1,4 +1,4 @@
-// Host / Server Edition store actions.
+// Siow Host store actions.
 //
 // This module is imported by `store.ts` only in the host build (the import is
 // behind the build-time `__SIOW_EDITION__` literal). The Client Edition bundle
@@ -59,6 +59,7 @@ export function createHostActions({
           maxUsers: res.info.max_users,
           tlsCert: config.tlsCert,
           tlsKey: config.tlsKey,
+          publicEndpoint: (res.info.public_endpoint ?? config.publicEndpoint?.trim()) || undefined,
           maxMusicSessions: config.maxMusicSessions ?? 2,
           musicAllowHttpHosts: config.musicAllowHttpHosts ?? [],
           jamendoClientId: config.jamendoClientId?.trim() || undefined,
@@ -112,6 +113,7 @@ export function createHostActions({
           maxUsers: host.maxUsers,
           tlsCert: host.tlsCert,
           tlsKey: host.tlsKey,
+          publicEndpoint: host.publicEndpoint || undefined,
           maxMusicSessions: host.maxMusicSessions,
           musicAllowHttpHosts: host.musicAllowHttpHosts,
           jamendoClientId: host.jamendoClientId || undefined,
@@ -121,6 +123,9 @@ export function createHostActions({
         set({ hostRunning: true, hostInfo: res.info, hostBusy: null });
         if (host.maxUsers !== res.info.max_users) {
           get().hostUpdateConfig({ maxUsers: res.info.max_users });
+        }
+        if ((host.publicEndpoint || undefined) !== (res.info.public_endpoint || undefined)) {
+          get().hostUpdateConfig({ publicEndpoint: res.info.public_endpoint ?? undefined });
         }
         const baseUrl = res.info.local_url;
         const saved = get().settings.session;
@@ -183,6 +188,7 @@ export function createHostActions({
               maxUsers: info.max_users,
               tlsCert: "",
               tlsKey: "",
+              publicEndpoint: info.public_endpoint ?? undefined,
               configured: true,
               ownerUsername: res.user.username,
             },
@@ -234,6 +240,9 @@ export function createHostActions({
           const host = get().settings.host;
           if (host && host.maxUsers !== st.info.max_users) {
             get().hostUpdateConfig({ maxUsers: st.info.max_users });
+          }
+          if (host && (host.publicEndpoint || undefined) !== (st.info.public_endpoint || undefined)) {
+            get().hostUpdateConfig({ publicEndpoint: st.info.public_endpoint ?? undefined });
           }
         } else set({ hostRunning: false, hostInfo: null });
       } catch {

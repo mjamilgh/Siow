@@ -33,7 +33,7 @@ import type {
   FriendsSnapshot,
   UserLookup,
 } from "./types";
-import { LEGACY_OFFICIAL_CLIENT_ENDPOINT, OFFICIAL_CLIENT_ENDPOINT } from "./constants";
+import { LEGACY_OFFICIAL_CLIENT_ENDPOINT, OFFICIAL_CLIENT_ENDPOINT } from "./clientOfficialEndpoint";
 
 /** Non-secret client metadata recorded on new sessions (never a token). */
 export function clientInfo(): { clientName: string; clientVersion: string; platform: string } {
@@ -43,7 +43,7 @@ export function clientInfo(): { clientName: string; clientVersion: string; platf
   if (/Windows/i.test(ua)) platform = "Windows";
   else if (/Mac OS X|Macintosh/i.test(ua)) platform = "macOS";
   else if (/Linux/i.test(ua)) platform = "Linux";
-  const clientName = tauri ? (__SIOW_EDITION__ === "host" ? "Siow Server" : "Siow Client") : "Siow Web";
+  const clientName = tauri ? (__SIOW_EDITION__ === "host" ? "Siow Host" : "Siow Client") : "Siow Web";
   return { clientName, clientVersion: "1.0.0", platform };
 }
 

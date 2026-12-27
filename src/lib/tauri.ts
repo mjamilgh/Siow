@@ -33,9 +33,9 @@ const LOCAL_KEY = "siow.settings.v1";
 
 /**
  * Host administration bridge. These commands are registered only in the Siow
- * Server Edition binary. The build-time `__SIOW_EDITION__` literal lets the
- * bundler remove this whole block (and every host invoke name) from the Client
- * Edition bundle.
+ * Host binary. The build-time `__SIOW_EDITION__` literal lets the bundler
+ * remove this whole block (and every host invoke name) from the Siow Client
+ * bundle.
  */
 interface HostBridge {
   hostStart(config: HostConfig): Promise<HostStartResult>;
